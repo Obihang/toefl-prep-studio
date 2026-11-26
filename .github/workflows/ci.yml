@@ -27,3 +27,9 @@ jobs:
       - name: Simulations
         run: npm run test:sim
 
+      - name: API & Dictionary & Keyflow Checks
+        run: |
+          npm run test:api
+          npm run test:dict
+          npm run test:keyflow
+
