@@ -1,3 +1,4 @@
+import { repairPassage, repairSentence } from './questionRepairs';
 import {
   LEVELS,
   ACADEMIC_TOPICS,
@@ -565,7 +566,7 @@ export const VALID_SHORT_WORDS = new Set([
   'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'any', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'day', 'get',
   'has', 'him', 'his', 'how', 'man', 'new', 'now', 'old', 'see', 'two', 'way', 'who', 'its', 'let', 'put', 'say', 'she', 'too',
   'use', 'may', 'set', 'own', 'far', 'few', 'law', 'low', 'key', 'sea', 'air', 'age', 'era', 'ice', 'oil', 'gas', 'sun', 'led',
-  'met', 'ran', 'yet', 'per', 'via', 'nor', 'due',
+  'ash', 'web', 'red', 'met', 'ran', 'yet', 'per', 'via', 'nor', 'due',
 ]);
 
 const KNOWN_GIBBERISH_TOKENS = new Set([
@@ -591,53 +592,8 @@ export function isEligibleCompleteWordsBlankToken(
 }
 
 export function sanitizePlainCompleteWordsParagraph(paragraph: string): string {
-  const tokens = String(paragraph || '').split(/\s+/).filter(Boolean);
-  const cleaned: string[] = [];
-
-  for (const tok of tokens) {
-    const m = tok.match(/^([^a-zA-Z0-9]*)([a-zA-Z0-9]+(?:[-'’][a-zA-Z0-9]+)?)([^a-zA-Z0-9]*)$/);
-    if (!m) continue;
-    const [, , core, trail] = m;
-    // Allow numbers (e.g. years, percentages)
-    if (/^\d+(?:[.,]\d+)?%?$/.test(core)) {
-      cleaned.push(tok);
-      continue;
-    }
-    if (!/^[a-zA-Z]+(?:[-'’][a-zA-Z]+)?$/.test(core)) {
-      continue;
-    }
-    const lower = core.toLowerCase();
-    if (KNOWN_GIBBERISH_TOKENS.has(lower)) {
-      // Preserve terminal sentence punctuation if attached to a stripped gibberish token at the end of a sentence
-      if (/[.!?]/.test(trail) && cleaned.length > 0 && !/[.!?]$/.test(cleaned[cleaned.length - 1])) {
-        cleaned[cleaned.length - 1] = cleaned[cleaned.length - 1].replace(/[,;:]$/, '') + '.';
-      }
-      continue;
-    }
-    const isSingleValid = lower === 'a' || core === 'I';
-    const isShortAcronym = core.length >= 2 && core.length <= 5 && core === core.toUpperCase();
-    const isCapitalizedProper = /^[A-Z][a-z]{1,2}$/.test(core) && /[aeiouy]/i.test(core);
-
-    if (core.length <= 3) {
-      if (!isSingleValid && !VALID_SHORT_WORDS.has(lower) && !isShortAcronym && !isCapitalizedProper) {
-        if (/[.!?]/.test(trail) && cleaned.length > 0 && !/[.!?]$/.test(cleaned[cleaned.length - 1])) {
-          cleaned[cleaned.length - 1] = cleaned[cleaned.length - 1].replace(/[,;:]$/, '') + '.';
-        }
-        continue;
-      }
-    } else {
-      // Length >= 4: must contain a vowel (unless uppercase acronym)
-      if (!isShortAcronym && !/[aeiouy]/i.test(core)) {
-        if (/[.!?]/.test(trail) && cleaned.length > 0 && !/[.!?]$/.test(cleaned[cleaned.length - 1])) {
-          cleaned[cleaned.length - 1] = cleaned[cleaned.length - 1].replace(/[,;:]$/, '') + '.';
-        }
-        continue;
-      }
-    }
-    cleaned.push(tok);
-  }
-
-  return cleaned.join(' ').replace(/\s+/g, ' ').trim();
+  // Blank eligibility must never remove passage content such as "ash", "web" or 31.1.
+  return String(paragraph || '').replace(/\s+/g, ' ').trim();
 }
 
 export function countValidCompleteWordsTokens(rawTextInput: string): {
@@ -807,8 +763,8 @@ export function normalizeCompleteWordsTask(raw: any): {
   rawText = rawText.replace(/\[+([^\]]+)\]+/g, '$1');
   rawText = rawText.replace(/[\[\]_]+/g, '');
 
-  const healedParagraph = healCorruptedCTestWords(rawText.replace(/\s+/g, ' ').trim());
-  const cleanParagraph = sanitizePlainCompleteWordsParagraph(healedParagraph);
+  const healedParagraph = healCorruptedCTestWords(repairPassage(sanitizePlainCompleteWordsParagraph(rawText)));
+  const cleanParagraph = healedParagraph;
 
   // Step 2: Split paragraph into sentences (NEVER appending off-topic boilerplate sentences)
   const sentences = splitCompleteWordsSentences(cleanParagraph.length >= 40 ? cleanParagraph : fallbackText);
@@ -860,9 +816,9 @@ export function normalizeCompleteWordsTask(raw: any): {
     sentences.length >= 3
       ? sentences.slice(1, sentences.length - 1).reduce((sum, s) => sum + countEligibleInSentence(s), 0)
       : 0;
-  // Reserve the final sentence as the intact Tail Sentence whenever middle sentences have at least 16 eligible words (8 blanks)
+  // Reserve the final sentence as the intact Tail Sentence whenever the middle can supply every requested blank
   const maxBlankSentenceIdx =
-    sentences.length >= 3 && middleOnlyEligible >= 16 ? sentences.length - 2 : sentences.length - 1;
+    sentences.length >= 3 && middleOnlyEligible >= targetBlankCount * 2 ? sentences.length - 2 : sentences.length - 1;
 
   // Step 3: Keep Sentence 1 (sentences[0]) 100% intact as the Head Sentence (0 blanks).
   // Starting at Sentence 2 (sentences[1]), blank the second half of every 2nd eligible word
@@ -870,7 +826,6 @@ export function normalizeCompleteWordsTask(raw: any): {
   const blanks: NormalizedBlankItem[] = [];
   let blankCounter = 0;
   let eligibleCount = 0;
-  let lastBlankSentenceIdx = 1;
 
   const rebuiltSentences: string[] = [sentences[0]];
 
@@ -941,7 +896,6 @@ export function normalizeCompleteWordsTask(raw: any): {
         fullWord,
       });
       blankCounter++;
-      lastBlankSentenceIdx = sIdx;
 
       return `${lead}${prefix}[${answer}]${trail}`;
     });
@@ -949,12 +903,7 @@ export function normalizeCompleteWordsTask(raw: any): {
     rebuiltSentences.push(rebuiltToks.join('').replace(/\s+/g, ' ').trim());
   }
 
-  // Keep 1 intact Tail Sentence from the passage after lastBlankSentenceIdx when available
-  const finalSentences =
-    lastBlankSentenceIdx < rebuiltSentences.length - 1
-      ? rebuiltSentences.slice(0, lastBlankSentenceIdx + 2)
-      : rebuiltSentences;
-  const normalizedText = finalSentences.join(' ').replace(/\s+/g, ' ').trim();
+  const normalizedText = rebuiltSentences.join(' ').replace(/\s+/g, ' ').trim();
 
   return {
     title,
@@ -1423,6 +1372,7 @@ export function normalizeBuildSentenceItem(
   _topic?: string,
   _title?: string
 ): NormalizedBuildSentenceItem {
+  it = repairSentence(it);
   const fb = FALLBACK_BUILD_SENTENCE_ITEMS[idx % FALLBACK_BUILD_SENTENCE_ITEMS.length];
   const rawAns = String(
     it?.targetSentence || it?.answer || it?.correctSentence || it?.sentence || fb.answer
@@ -2746,6 +2696,15 @@ export function validateNormalizedTask(taskTypeOrItem: string | any, normalizedD
       const text = String(data.text || '');
       if (!text || text.length < 50) return false;
       if (!data.isManualDevEdit && isCorruptedCompleteWordsTask(data)) return false;
+      // Reject damaged completions at generation time without deleting existing bank records.
+      if (!data.isManualDevEdit) {
+        const filled = text.replace(/[\[\]]/g, '');
+        if (/\b(?:thrgh|chical|reactns|invlving|specl|protns|stnge|emisions|tisues|patern|posess|caled|alow|batery|effi|releas)\b/i.test(filled)) return false;
+        const expected = extractBlanksFromBracketedText(text);
+        if (data.totalBlanks != null && Number(data.totalBlanks) !== expected.length) return false;
+        if (Array.isArray(data.blanks) && (data.blanks.length !== expected.length ||
+          expected.some((b, i) => b.prefix !== data.blanks[i]?.prefix || b.answer !== data.blanks[i]?.answer))) return false;
+      }
       // Reject any backwards blank where ] or ]] is followed immediately by letters (e.g. [penetr]ate or [[penetr]]ate)
       if (/\]+[a-zA-Z]/.test(text)) return false;
       // Split on [answer] or [[answer]]

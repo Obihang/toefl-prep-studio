@@ -1,3 +1,4 @@
+import { ReviewedRepairs } from './ReviewedRepairs';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
@@ -520,6 +521,8 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
           </button>
         </div>
       </div>
+
+      <ReviewedRepairs />
 
       {statusBanner && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-900 flex items-center justify-between gap-2">
