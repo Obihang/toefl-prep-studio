@@ -51,7 +51,7 @@ import {
   syncUserActivityToFirestore,
 } from '../../../utils/questionBankStorage';
 import { isHighQualityTask } from '../../../utils/questionValidator';
-import { getApiHeaders } from '../../../utils/apiKey';
+import { callBackendGenerate } from '../../../services/geminiService';
 import { TASK_DEFINITIONS } from '../../../types/taskTypes';
 import { preCacheSectionAudio } from '../../../utils/audioPrewarmer';
 
@@ -415,32 +415,27 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     try {
       for (let i = 0; i < DIVERSE_TARGETS.length; i++) {
         const target = DIVERSE_TARGETS[i];
-        setBulkSeedProgress(`Generating question ${i + 1}/5: ${target.level} · ${target.topic}...`);
+        setBulkSeedProgress(`Generating and checking question ${i + 1}/5: ${target.level} · ${target.topic}...`);
 
         try {
-          const json = await safeFetchJson('/api/generate-task', {
-            method: 'POST',
-            headers: getApiHeaders(),
-            body: JSON.stringify({
-              taskType: bulkSeedTaskType,
-              level: target.level,
-              topic: target.topic,
-              coachMode: practiceMode === 'coach',
-              promptData: practiceMode === 'coach' ? { coachMode: true, mode: 'coach' } : undefined,
-            }),
-          });
+          const json = await callBackendGenerate(
+            bulkSeedTaskType,
+            target.level,
+            target.topic,
+            practiceMode === 'coach'
+          );
 
           if (json.success && json.data && !json.data.isFallback) {
             const generatedData = json.data;
             if (isHighQualityTask(generatedData, bulkSeedTaskType)) {
-              await saveVerifiedQuestion({
+              const saved = await saveVerifiedQuestion({
                 taskType: bulkSeedTaskType,
                 level: target.level,
                 topic: target.topic,
                 content: generatedData,
                 mode: practiceMode,
               });
-              successCount++;
+              if (saved) successCount++;
             }
           }
         } catch {}
@@ -462,7 +457,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       } else {
         setDataMessage({
           success: false,
-          text: `Bulk generation finished but 0 valid questions were saved (check API quota or key validity).`,
+          text: `Bulk generation finished but 0 valid questions were saved (check question quality, API quota or key validity).`,
         });
       }
     } catch (err: any) {

@@ -18,8 +18,9 @@ export type PrefetchedItem = {
 
 export type PrefetchQueue = Record<string, PrefetchedItem[]>;
 
-const STORAGE_KEY = 'toefl_prefetched_queue_v6';
-const COACH_STORAGE_KEY = 'toefl_prefetched_coach_queue_v4';
+// Old queues contain unchecked AI output. Never save it as verified.
+const STORAGE_KEY = 'toefl_prefetched_queue_v7';
+const COACH_STORAGE_KEY = 'toefl_prefetched_coach_queue_v5';
 const CACHE_TTL_MS = 2 * 60 * 60 * 1000;
 
 if (typeof window !== 'undefined') {

@@ -22,6 +22,7 @@ import {
   limit,
   startAfter,
   getDocs,
+  getDocsFromServer,
   serverTimestamp,
   increment,
   arrayUnion,
@@ -963,7 +964,7 @@ export async function loadCuratedShard(
       if (rowType === canonicalType && row.content) {
         const qId = String(row.content.id || row.id || '');
         if (qId && deletedSet.has(qId)) continue;
-        const rawSource = editedMap[qId] ? { ...row.content, ...editedMap[qId] } : row.content;
+        const rawSource = { ...flattenBankRecord(row), ...editedMap[qId] };
         const normalizedWrapper = normalizeQuestionBankItem(rawSource, canonicalType);
         const normalizedContent = normalizedWrapper?.content || normalizedWrapper;
         if (!normalizedContent || !validateNormalizedTask(canonicalType, normalizedContent)) {
@@ -1292,12 +1293,15 @@ export async function syncCuratedQuestionBank(
 
   // 2. Fetch and merge validated, deduplicated questions from Firestore for this mode
   const collectionName = getFirestoreCollectionName(mode);
+  const serverIds = new Set<string>();
   try {
     if (db) {
-      const qSnap = await getDocs(collection(db, collectionName));
+      const qSnap = await getDocsFromServer(collection(db, collectionName));
       if (!qSnap.empty) {
         qSnap.forEach((docSnap) => {
           const rawDoc = docSnap.data();
+          serverIds.add(docSnap.id);
+          if (rawDoc.content?.id) serverIds.add(String(rawDoc.content.id));
           if (rawDoc.deleted === true) return;
           if ((rawDoc.reportCount || 0) >= 3) return;
           const docSchema = rawDoc.schemaVersion ?? rawDoc.content?.schemaVersion;
@@ -1335,9 +1339,12 @@ export async function syncCuratedQuestionBank(
                 },
               }
             : rawDoc;
+          // Do not carry the old document wrapper into normalized task content.
+          // Otherwise a subsequent read can unwrap a stale .content a second time.
+          const flat = flattenBankRecord(mergedDoc);
           const normalizedWrapper = isDocEdited
-            ? { content: mergedDoc.content || mergedDoc }
-            : normalizeQuestionBankItem(mergedDoc, targetTaskType);
+            ? { content: flat }
+            : normalizeQuestionBankItem(flat, targetTaskType);
           const contentToCheck = normalizedWrapper?.content || normalizedWrapper;
 
           if (
@@ -1382,7 +1389,7 @@ export async function syncCuratedQuestionBank(
               return;
             }
 
-            if (isDocEdited && (seenIds.has(qId) || (innerId && seenIds.has(innerId)))) {
+            if (seenIds.has(qId) || (innerId && seenIds.has(innerId))) {
               const matchId = seenIds.has(qId) ? qId : innerId;
               const cacheIdx = tempCache[targetTaskType].findIndex(
                 (it) => String(it.id || it.questionDocId || '') === matchId
@@ -1403,7 +1410,7 @@ export async function syncCuratedQuestionBank(
                 };
               }
               seenSignatures.add(sig);
-              saveEditedQuestionLocal(matchId, enrichedContent);
+              if (isDocEdited) saveEditedQuestionLocal(matchId, enrichedContent);
               return;
             }
 
@@ -1458,9 +1465,10 @@ export async function syncCuratedQuestionBank(
       const rowSchema = row.schemaVersion ?? row.content?.schemaVersion;
       if (rowSchema !== CURRENT_BANK_SCHEMA_VERSION) continue;
       const rowType = canonicalizeTaskType(row.taskType);
-      const rawRowContent = row.content || row;
+      const rawRowContent = flattenBankRecord(row);
       const qId = String(row.id || rawRowContent.id || '');
       if (qId && deletedSet.has(qId)) continue;
+      if (serverIds.has(qId) || serverIds.has(rawRowContent.questionDocId) || serverIds.has(rawRowContent.id)) continue;
       const isRowEdited = Boolean(
         editedMap[qId] ||
           row.isManualDevEdit ||
@@ -4236,27 +4244,77 @@ export async function resolveOrDeleteReport(reportId: string, type: 'global_repo
   } catch {}
 }
 
-/**
- * Exports all questions from Exam Bank, Coach Bank, and Mock Exam Sets as a formatted JSON backup string.
- */
-export async function exportFullDatabaseBackupJson(mockSets: any[] = []): Promise<string> {
-  await getQuestionBankStats('exam');
-  await getQuestionBankStats('coach');
+// A bank document has one canonical content object. Older clients accidentally
+// embedded a second, stale copy when caching a normalized document.
+function flattenBankRecord(row: any): any {
+  const item = { ...row, ...(row.content ?? {}) };
+  delete item.content;
+  return item;
+}
 
-  const examBankByTask: Record<string, any[]> = {};
-  const coachBankByTask: Record<string, any[]> = {};
-  let examTotal = 0;
-  let coachTotal = 0;
-
-  for (const tId of CANONICAL_TASK_IDS) {
-    const examList = getLoadedCuratedTasks(tId, 'all', 'all', 'exam');
-    examBankByTask[tId] = examList;
-    examTotal += examList.length;
-
-    const coachList = getLoadedCuratedTasks(tId, 'all', 'all', 'coach');
-    coachBankByTask[tId] = coachList;
-    coachTotal += coachList.length;
+async function readBackupBank(mode: 'exam' | 'coach', deleted: Set<string>) {
+  const snapshot = await getDocsFromServer(collection(db, getFirestoreCollectionName(mode)));
+  const groups: Record<string, any[]> = Object.create(null);
+  for (const type of CANONICAL_TASK_IDS) groups[type] = [];
+  const seen = new Set<string>();
+  const signatures = new Set<string>();
+  let total = 0;
+  function add(row: any, docId?: string) {
+    const item = flattenBankRecord(row);
+    const type = canonicalizeTaskType(row.taskType || item.taskType || item.type);
+    const ids = [docId, row.id, item.id, item.questionDocId].filter(Boolean).map(String);
+    if (!docId && ids.some(id => seen.has(id))) return;
+    ids.forEach(id => seen.add(id));
+    if (row.deleted || ids.some(id => deleted.has(id))) return;
+    const sig = getQuestionContentSignature(type, item);
+    if (deleted.has(sig) || (!docId && signatures.has(sig))) return;
+    signatures.add(sig);
+    if (!type || !ids.length) throw Error('Missing question type or ID in ' + mode);
+    (groups[type] ??= []).push({
+      ...item,
+      id: docId || item.id || row.id,
+      questionDocId: docId || item.questionDocId || row.id,
+      taskType: type,
+      mode,
+    });
+    total++;
   }
+
+  // Include every active server record, including flagged questions needing review.
+  // Local-only rows supplement the backup, never overwrite a server correction.
+  snapshot.forEach(snap => add(snap.data(), snap.id));
+  const idb = await openIndexedDB();
+  const store = getIdbStoreName(mode);
+  const rows = await new Promise<any[]>((resolve, reject) => {
+    const req = idb.transaction(store).objectStore(store).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  for (const row of rows) {
+    if ((row.schemaVersion ?? row.content?.schemaVersion) === CURRENT_BANK_SCHEMA_VERSION) add(row);
+  }
+  for (const items of Object.values(getMemoryCacheForMode(mode))) {
+    for (const item of items) add(item);
+  }
+  return { groups, total };
+}
+
+/** Require fresh cloud data, even when dashboard counts already exist in IndexedDB. */
+export async function exportFullDatabaseBackupJson(_mockSets: any[] = []): Promise<string> {
+  const tombstones = await getDocsFromServer(collection(db, 'deleted_questions'));
+  const deleted = getDeletedQuestionIds();
+  tombstones.forEach(snap => {
+    const { id, sig } = snap.data();
+    deleted.add(snap.id);
+    if (id) deleted.add(String(id));
+    if (sig) deleted.add(String(sig));
+  });
+  const [{ groups: examBankByTask, total: examTotal }, { groups: coachBankByTask, total: coachTotal }, mockSets] =
+    await Promise.all([
+      readBackupBank('exam', deleted),
+      readBackupBank('coach', deleted),
+      import('./examStorage').then(m => m.syncAndGetMockExamSets({ backup: true })),
+    ]);
 
   const payload = {
     schemaVersion: CURRENT_BANK_SCHEMA_VERSION,

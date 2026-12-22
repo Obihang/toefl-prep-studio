@@ -1,3 +1,4 @@
+import { reviewEndpoint } from './questionReview';
 import type { Request as ExpressReq, Response as ExpressRes } from 'express';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { head, put } from '@vercel/blob';
@@ -318,6 +319,7 @@ export async function handleGenerateTaskEndpoint(req: Req, res: Res) {
 }
 
 export async function handleEvaluateResponseEndpoint(req: Req, res: Res) {
+  if (req.body?.taskType === 'question-review') return reviewEndpoint(req.body, req.headers, res);
   try {
     const config = getApiConfig(req.headers, req.body) as any;
     const isStrict = Boolean(config.strictProvider || req.body?.strictProvider);

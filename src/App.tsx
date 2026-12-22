@@ -20,8 +20,7 @@ import {
   isValidAcademicTopic,
   AcademicTopic,
 } from './constants/filters';
-import { getApiHeaders, hasAnyProviderKey, getScholarUsername } from './utils/apiKey';
-import { safeFetchJson } from './utils/apiHelper';
+import { hasAnyProviderKey, getScholarUsername } from './utils/apiKey';
 import { normalizeTaskData } from './utils/taskNormalizer';
 import { runWithDynamicKeyPool, callBackendGenerate } from './services/geminiService';
 
@@ -397,6 +396,13 @@ export default function App() {
   // and immediately select a randomized unsolved question on startup, tab switch, section switch, or mode switch!
   useEffect(() => {
     let isMounted = true;
+    let initialTask: any;
+    let interacted = false;
+    const markInteracted = () => { interacted = true; };
+    const events = ['pointerdown', 'keydown', 'input'];
+    events.forEach((event) => window.addEventListener(event, markInteracted, true));
+    const stopTracking = () =>
+      events.forEach((event) => window.removeEventListener(event, markInteracted, true));
     const selectRandomUnsolvedFromBank = () => {
       const bank = getLoadedCuratedTasks(currentTaskType, level, topic, practiceMode);
       if (!isMounted || bank.length === 0) return;
@@ -416,10 +422,11 @@ export default function App() {
           [currentTaskType]: chosenIdx,
         }));
       }
-      if (chosen) {
+      if (chosen && !interacted) {
+        initialTask = normalizeTaskData(chosen, currentTaskType);
         setCustomTasks((prev) => ({
           ...prev,
-          [currentTaskType]: normalizeTaskData(chosen, currentTaskType),
+          [currentTaskType]: initialTask,
         }));
       }
     };
@@ -438,8 +445,22 @@ export default function App() {
         });
         // If current active question was solved or bank expanded after full sync, ensure an unsolved question is active
         setCustomTasks((prev) => {
+          if (interacted || !isMounted) return prev;
           const currentActive = prev[currentTaskType];
+          if (currentActive && currentActive !== initialTask) return prev;
           const completedSet = new Set(getCompletedQuestionIds());
+          // Replace only the untouched startup copy with the same question after cloud sync.
+          const id = currentActive?.questionDocId || currentActive?.id;
+          if (id && !isQuestionCompleted(currentActive, completedSet)) {
+            const synced = getLoadedCuratedTasks(currentTaskType, level, topic, practiceMode)
+              .find((q) => (q.questionDocId || q.id) === id);
+            if (synced) {
+              return {
+                ...prev,
+                [currentTaskType]: normalizeTaskData(synced, currentTaskType),
+              };
+            }
+          }
           if (!currentActive || isQuestionCompleted(currentActive, completedSet)) {
             const bank = getLoadedCuratedTasks(currentTaskType, level, topic, practiceMode);
             if (bank.length > 0) {
@@ -458,8 +479,9 @@ export default function App() {
         });
       }
     };
-    syncBank();
+    syncBank().catch((error) => console.warn('Bank refresh failed', error)).finally(stopTracking);
     return () => {
+      stopTracking();
       isMounted = false;
     };
   }, [currentTaskType, practiceMode]);
@@ -809,17 +831,8 @@ export default function App() {
               level,
               topic,
               async (tType, lvl, top) => {
-                const resp = await safeFetchJson('/api/generate-task', {
-                  method: 'POST',
-                  headers: getApiHeaders(),
-                  body: JSON.stringify({
-                    taskType: tType,
-                    level: lvl,
-                    topic: top,
-                    coachMode: practiceMode === 'coach',
-                  }),
-                });
-                return resp.success && resp.data ? [resp.data] : [];
+                const resp = await callBackendGenerate(tType, lvl, top, practiceMode === 'coach');
+                return resp.success && resp.data && !resp.data.isFallback ? [resp.data] : [];
               },
               practiceMode
             );
@@ -1045,7 +1058,7 @@ export default function App() {
 
           if (json && json.success && json.data && !json.data.isFallback) {
             const userUsername = getScholarUsername();
-            const itemToSave = normalizeTaskData(json.data, taskToFetch);
+            const itemToSave = { ...json.data };
             itemToSave.createdBy = itemToSave.createdBy || userUsername;
             itemToSave.generatedBy = itemToSave.generatedBy || userUsername;
 
@@ -1293,17 +1306,13 @@ export default function App() {
     setLastGenerationWasInstant(false);
 
     try {
-      const json = await safeFetchJson('/api/generate-task', {
-        method: 'POST',
-        headers: getApiHeaders(),
-        body: JSON.stringify({
-          taskType: currentTaskType,
-          level: concreteLevel,
-          topic: concreteTopic,
-          coachMode: practiceMode === 'coach',
-          promptData: readingSkillFocus !== 'all' ? { questionSkillFocus: readingSkillFocus } : undefined,
-        }),
-      });
+      const json = await callBackendGenerate(
+        currentTaskType,
+        concreteLevel,
+        concreteTopic,
+        readingSkillFocus !== 'all' ? { questionSkillFocus: readingSkillFocus } : undefined,
+        practiceMode === 'coach'
+      );
 
       if (!json.success) {
         throw new Error(json.error || 'Generation failed');
@@ -1329,12 +1338,12 @@ export default function App() {
         setLastModelUsed(json.data.modelUsed);
       }
 
-      const newTask: any = normalizeTaskData({
+      const newTask: any = {
         ...json.data,
         level: concreteLevel,
         topic: concreteTopic,
         id: `ai-${Date.now()}`,
-      }, currentTaskType);
+      };
 
       try {
         const docId = await saveVerifiedQuestion(

@@ -1,3 +1,4 @@
+import { QuestionAudit } from './QuestionAudit';
 import { ReviewedRepairs } from './ReviewedRepairs';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -51,7 +52,6 @@ import {
   updateMockExamSetTitle,
 } from '../../../utils/examStorage';
 import { MockExamSet } from '../../../utils/mockExamSetsBank';
-import { normalizeTaskData } from '../../../utils/taskNormalizer';
 import { TASK_DEFINITIONS } from '../../../types/taskTypes';
 import {
   LEVEL_LABELS,
@@ -251,10 +251,10 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
               tId,
               pickedLevel,
               pickedTopic,
-              seederTargetMode
+              seederTargetMode === 'coach'
             );
             if (resp && resp.success && resp.data && !resp.data.isFallback) {
-              const normalized = normalizeTaskData(resp.data, tId) as any;
+              const normalized = { ...resp.data };
               normalized.level = pickedLevel;
               normalized.difficulty = pickedLevel;
               normalized.topic = pickedTopic;
@@ -329,6 +329,7 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
       showBanner('Exported full database backup (.json) for Exam Bank, Coach Bank, and Mock Exam Sets!');
     } catch (err) {
       console.error('Export failed:', err);
+      showBanner('Backup failed. Check your connection and retry.');
     } finally {
       setExportingBackup(false);
     }
@@ -523,6 +524,7 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
       </div>
 
       <ReviewedRepairs />
+      <QuestionAudit />
 
       {statusBanner && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-900 flex items-center justify-between gap-2">

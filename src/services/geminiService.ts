@@ -1,3 +1,4 @@
+import { checkGeneratedTask } from '../utils/generationReview';
 import {
   GENERATION_MODELS,
   EVALUATION_MODELS,
@@ -588,7 +589,7 @@ export async function callBackendGenerate(
     : basePromptData;
 
   try {
-    return await executeWithFallback(async (provider, _model, apiKey, signal) => {
+    const generated = await executeWithFallback(async (provider, _model, apiKey, signal) => {
       const singleProviderMap = { [provider]: apiKey };
       const options = {
         provider,
@@ -673,6 +674,9 @@ export async function callBackendGenerate(
       }
       return res;
     });
+    // Release the generation provider before requesting a separate review.
+    const data = await checkGeneratedTask(taskType, generated.data);
+    return { ...generated, data };
   } catch (err: any) {
     if (err?.fallbackData) {
       return {

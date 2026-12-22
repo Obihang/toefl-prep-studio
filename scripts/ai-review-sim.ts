@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { reviewTask } from '../src/utils/aiQuestionReview';
+import { reviewEndpoint } from '../src/server/questionReview';
+import { enumerateTargets } from '../src/utils/auditTargets';
+async function test() {
+  const type = 'listening-choose-response';
+  const q = {
+    script: 'Where is the exit?',
+    options: ['Red', 'Left'],
+    answer: 0,
+    correctAnswer: 0,
+    why: 'old',
+    createdBy: 'private',
+  };
+  const answers = [{ index: 0, choice: 1, quote: 'Where is the exit?', reason: 'Direction' }];
+  const check = async (input: any) => {
+    assert.deepEqual(Object.keys(input.questions[0]), ['index', 'prompt', 'excerpt', 'options']);
+    assert(!JSON.stringify(input).includes('private'));
+    return { answers };
+  };
+  const result = await reviewTask(type, q, check);
+  assert.equal(result.status, 'repair');
+  assert.equal(result.corrected.correctAnswer, 1);
+  assert.equal(result.corrected.answer, 1);
+  assert.equal(q.answer, 0);
+  assert.equal((await reviewTask(type, result.corrected, check)).status, 'pass');
+  assert.equal(
+    (await reviewTask(type, q, async () => ({ answers: [{ ...answers[0], quote: 'fabrication' }] }))).status,
+    'review',
+  );
+  assert.equal((await reviewTask(type, q, async () => ({ issue: 'ambiguous' }))).status, 'review');
+  await assert.rejects(reviewTask(type, q, async () => ({ answers: [] })));
+  const res: any = {
+    status(code: number) {
+      this.code = code;
+      return this;
+    },
+    json(data: any) {
+      this.data = data;
+    },
+  };
+  const original = global.fetch;
+  try {
+    global.fetch = async (url, init) => {
+      assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
+      assert(JSON.parse(String(init?.body)).messages[0].content.includes('independently'));
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ answers }) } }] });
+    };
+    const body = { provider: 'groq', promptData: { mode: 'choices', questions: [] } };
+    await reviewEndpoint(body, {}, res);
+    assert.equal(res.code, 400);
+    await reviewEndpoint(body, { 'x-api-key': 'fixture' }, res);
+    assert.equal(res.code, 200);
+    assert.deepEqual(res.data.data.answers, answers);
+  } finally {
+    global.fetch = original;
+  }
+  if (process.argv[2]) {
+    const db = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+    const tasks = [
+      ...Object.entries<any[]>(db.examBank).flatMap(([type, items]) =>
+        items.map((item) => ({ type, content: item.content ?? item })),
+      ),
+      ...db.mockExamSets.flatMap((m: any) => enumerateTargets('mock_exam_sets', m.id, m)),
+    ];
+    const counts: Record<string, number> = {};
+    for (const { type, content } of tasks) {
+      const r = await reviewTask(type, content, async (input) => {
+        counts[input.mode] = (counts[input.mode] || 0) + 1;
+        if (input.mode === 'choices')
+          return {
+            answers: input.questions.map((q: any) => ({
+              index: q.index,
+              choice: 0,
+              quote: (input.source || q.prompt).slice(0, 40),
+              reason: 'simulation',
+            })),
+          };
+        if (input.mode === 'sentences')
+          return { solutions: content.items.map((i: any) => i.targetSentence || i.answer) };
+        return { ok: true };
+      });
+      assert(['repair', 'pass', 'review'].includes(r.status));
+    }
+    console.log('Offline review coverage', tasks.length, counts);
+  }
+  console.log('Review checks passed');
+}
+test().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

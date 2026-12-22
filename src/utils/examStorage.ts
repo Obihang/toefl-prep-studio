@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDocs, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocsFromServer, setDoc } from 'firebase/firestore';
 import { db, ensureAuthenticated } from '../firebase';
 import { openIndexedDB } from './questionBankStorage';
 import { callBackendGenerate, runWithDynamicKeyPool } from '../services/geminiService';
@@ -235,7 +235,8 @@ export async function updateMockExamSetTitle(setId: string, newTitle: string): P
  * Seeds the 3 built-in Official-Style Full Mock Exam Sets into IndexedDB & Firestore if missing,
  * merges with any AI-generated Full Mock Exam Sets in IndexedDB & Firestore, and returns all sets sorted.
  */
-export async function syncAndGetMockExamSets(): Promise<MockExamSet[]> {
+export async function syncAndGetMockExamSets({ backup = false } = {}): Promise<MockExamSet[]> {
+  if (backup && !db) throw Error('Firebase unavailable for backup');
   const mergedMap = new Map<string, MockExamSet>();
   const deletedSet = getDeletedMockSetIds();
   const editedTitles = getEditedMockSetTitles();
@@ -269,32 +270,25 @@ export async function syncAndGetMockExamSets(): Promise<MockExamSet[]> {
   // 3. Load from Firestore `mock_exam_sets` & seed missing curated sets
   if (db) {
     try {
-      const snap = await getDocs(collection(db, FIRESTORE_COLLECTION_MOCK_SETS));
+      const snap = await getDocsFromServer(collection(db, FIRESTORE_COLLECTION_MOCK_SETS));
       const remoteIds = new Set<string>();
       snap.forEach((docSnap) => {
         const data = docSnap.data() as MockExamSet;
-        if (data && data.id && data.modules && !deletedSet.has(data.id)) {
-          remoteIds.add(data.id);
-          if (!mergedMap.has(data.id)) {
-            mergedMap.set(data.id, {
-              ...data,
-              title: editedTitles[data.id] || data.title,
-            });
-          } else if (editedTitles[data.id] || data.title) {
-            const cur = mergedMap.get(data.id)!;
-            mergedMap.set(data.id, {
-              ...cur,
-              title: editedTitles[data.id] || data.title || cur.title,
-            });
-          }
-        }
+        const id = docSnap.id;
+        if (!data.modules || deletedSet.has(id)) return;
+        remoteIds.add(id);
+        mergedMap.set(id, {
+          ...data,
+          id,
+          title: (backup ? undefined : editedTitles[id]) || data.title || mergedMap.get(id)?.title || id,
+        });
       });
 
       // Seed any curated mock sets not yet in Firestore (non-blocking)
       const missingCurated = CURATED_MOCK_EXAM_SETS.filter(
         (c) => !remoteIds.has(c.id) && !deletedSet.has(c.id)
       );
-      if (missingCurated.length > 0) {
+      if (!backup && missingCurated.length > 0) {
         ensureAuthenticated()
           .then(async (uid) => {
             if (!uid || !db) return;
@@ -317,6 +311,7 @@ export async function syncAndGetMockExamSets(): Promise<MockExamSet[]> {
           .catch(() => {});
       }
     } catch (err) {
+      if (backup) throw err;
       console.warn('[examStorage] Error syncing Firestore mock_exam_sets:', err);
     }
   }
@@ -348,7 +343,7 @@ async function generateSingleTaskWithFallback<T>(
   try {
     const resp = await callBackendGenerate(taskTypeId, level, topic, 'exam');
     if (resp && resp.success && resp.data && !resp.data.isFallback) {
-      const normalized = normalizeTaskData(resp.data, taskTypeId) as any;
+      const normalized = { ...resp.data };
       normalized.id = `${idPrefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       return normalized as T;
     }
