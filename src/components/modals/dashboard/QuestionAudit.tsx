@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore';
 import { db, ensureAuthenticated } from '../../../firebase';
 import { isDevAdminUnlocked, computeContentHash } from '../../../utils/questionBankStorage';
-import { reviewTask } from '../../../utils/aiQuestionReview';
+import { ReviewUnavailable, reviewTask } from '../../../utils/aiQuestionReview';
 import {
   auditBanks,
   enumerateTargets,
@@ -52,9 +52,10 @@ async function applyFinding({ target, patch }: Finding) {
     throw Error('Could not verify the saved fields. Reload the audit to check.');
 }
 
-async function inspect(target: AuditTarget): Promise<Finding | null> {
+async function inspect(target: AuditTarget, report: (provider?: string) => void): Promise<Finding | null> {
   if (!target.type) return { target, reason: 'Missing task type. Check manually.' };
   const result = await reviewTask(target.type, target.content);
+  report(result.providerUsed);
   if (result.status === 'pass') return null;
   if (target.protected) return { target, reason: 'Manual edit protected. ' + result.reason };
   if (result.status === 'repair' && result.corrected) {
@@ -136,29 +137,42 @@ export function QuestionAudit() {
     }
   }
 
-  async function run() {
+  async function run(single = false) {
     stop.current = false;
     setBusy('scan');
     let i = cursor;
+    let authorized = false;
+    let checkedBy = 'Local checks flagged the task before any AI call.';
     try {
       await requireAdmin();
-      for (; i < queue.length && !stop.current; i++) {
-        if (!isDevAdminUnlocked()) throw Error();
+      authorized = true;
+      const end = single ? cursor + 1 : queue.length;
+      for (; i < end && !stop.current; i++) {
+        if (!isDevAdminUnlocked()) {
+          authorized = false;
+          throw Error();
+        }
         setStatus('Checking ' + queue[i].label);
-        const finding = await inspect(queue[i]);
+        const finding = await inspect(queue[i], (provider) => {
+          if (provider) checkedBy = 'Review received from ' + provider + '.';
+        });
         if (!mounted.current) return;
         if (finding) setFindings((prev) => [...prev, finding]);
         setCursor(i + 1);
       }
       setStatus(
-        i === queue.length ? 'Audit complete. Review flagged tasks below.' : 'Paused. Resume to continue.',
+        (single && i > cursor ? checkedBy + ' ' : '') +
+          (i === queue.length
+            ? 'Audit complete. Review flagged tasks below.'
+            : 'Paused. Resume to continue.'),
       );
-    } catch {
-      setStatus(
-        'Paused at task ' +
-          (i + 1) +
-          '. Check access, provider settings and quota. Resume retries this task.',
-      );
+    } catch (e) {
+      const reason = !authorized
+        ? 'Sign in and unlock Dev Admin.'
+        : e instanceof ReviewUnavailable
+          ? e.message
+          : 'Could not process this task. Reload and try again.';
+      setStatus('Paused at task ' + (i + 1) + '. ' + reason + ' Retry keeps your progress.');
     } finally {
       setBusy('');
     }
@@ -225,10 +239,20 @@ export function QuestionAudit() {
           </button>
         ) : (
           cursor < queue.length && (
-            <button type="button" className={primary} disabled={!!busy} onClick={run}>
-              {cursor ? 'Resume' : 'Start auto audit'} ({queue.length - cursor})
+            <button type="button" className={primary} disabled={!!busy} onClick={() => run()}>
+              {status.startsWith('Paused at task')
+                ? 'Retry and continue'
+                : cursor
+                  ? 'Resume'
+                  : 'Start auto audit'}{' '}
+              ({queue.length - cursor})
             </button>
           )
+        )}
+        {busy !== 'scan' && cursor < queue.length && (
+          <button type="button" className={button} disabled={!!busy} onClick={() => run(true)}>
+            Check one task
+          </button>
         )}
       </div>
       {queue.length > 0 && (

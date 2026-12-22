@@ -53,6 +53,45 @@ async function test() {
     await reviewEndpoint(body, { 'x-api-key': 'fixture' }, res);
     assert.equal(res.code, 200);
     assert.deepEqual(res.data.data.answers, answers);
+    global.fetch = async () => Response.json({ choices: [{ message: { content: 'not JSON' } }] });
+    await reviewEndpoint(body, { 'x-api-key': 'fixture' }, res);
+    assert.equal(res.data.code, 'invalid_output');
+
+    const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    try {
+      const keys = new Map([
+        ['toefl_key_groq', 'fixture'],
+        ['toefl_key_gemini', 'fixture'],
+      ]);
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: { getItem: (key: string) => keys.get(key) ?? null },
+      });
+      let calls = 0;
+      global.fetch = async () =>
+        Response.json({ success: true, data: { answers: ++calls === 1 ? [] : answers } });
+      assert.equal((await reviewTask(type, q)).status, 'repair');
+      assert.equal(calls, 2);
+      global.fetch = async () => Response.json({ error: 'private detail' }, { status: 429 });
+      await assert.rejects(
+        reviewTask(type, q),
+        (e: Error) =>
+          ['gemini', 'groq', '429'].every((s) => e.message.includes(s)) &&
+          !e.message.includes('private detail'),
+      );
+      calls = 0;
+      global.fetch = async () => {
+        calls++;
+        return Response.json({ requestId: 'fixture' }, { status: 429 });
+      };
+      await assert.rejects(reviewTask(type, q), /Studio request limit/);
+      assert.equal(calls, 1);
+      keys.clear();
+      await assert.rejects(reviewTask(type, q), /Add a provider key/);
+    } finally {
+      if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+      else Reflect.deleteProperty(globalThis, 'localStorage');
+    }
   } finally {
     global.fetch = original;
   }

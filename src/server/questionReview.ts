@@ -50,12 +50,16 @@ export async function reviewEndpoint(body: any, headers: any, res: any) {
             })
           ).text;
     const result = JSON.parse((text || '').trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
-    if (!result || typeof result !== 'object' || Array.isArray(result)) throw Error();
+    if (!result || typeof result !== 'object' || Array.isArray(result)) throw new SyntaxError();
     return res.status(200).json({ success: true, providerUsed: provider, data: result });
   } catch (e: any) {
-    const status = [401, 403, 429].includes(e?.status) ? e.status : 502;
-    return res
-      .status(status)
-      .json({ error: 'Question review failed. Check provider availability and quota.' });
+    const status =
+      e?.name === 'AbortError'
+        ? 504
+        : [400, 401, 402, 403, 408, 429, 503, 504].includes(e?.status)
+          ? e.status
+          : 502;
+    const code = e instanceof SyntaxError ? 'invalid_output' : 'provider_error';
+    return res.status(status).json({ code, error: 'Question review failed.' });
   }
 }
