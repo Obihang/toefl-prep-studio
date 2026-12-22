@@ -14,6 +14,16 @@ export class ReviewUnavailable extends Error {}
 function failureReason(e: any): string {
   if (e?.json?.code === 'invalid_output' || e instanceof SyntaxError)
     return 'incomplete or invalid AI answer';
+  switch (e?.json?.code) {
+    case 'model_unavailable':
+      return 'review model unavailable';
+    case 'empty_output':
+      return 'provider returned no answer';
+    case 'connection_failed':
+      return 'server could not connect to provider';
+    case 'provider_error':
+      if (e.status === 502) return 'upstream provider error (502)';
+  }
   switch (e?.status) {
     case 0:
       return 'network connection failed';
@@ -41,24 +51,27 @@ async function requestReview(input: any, assess: (data: any) => ReviewResult): P
   const failures: string[] = [];
   let limited = false;
   try {
-    return await executeWithFallback(async (provider, _model, key, signal) => {
-      // The site's own limit applies across providers.
-      if (limited) throw new Error('Studio rate limit');
-      try {
-        const response = await safeFetchJson('/api/evaluate-response', {
-          method: 'POST',
-          signal,
-          headers: { 'Content-Type': 'application/json', 'x-api-provider': provider, 'x-api-key': key },
-          body: JSON.stringify({ taskType: 'question-review', provider, promptData: input }),
-        });
-        if (response.success !== true || !response.data) invalid();
-        return { ...assess(response.data), providerUsed: provider };
-      } catch (e: any) {
-        limited = e?.status === 429 && !!e.json?.requestId;
-        failures.push(provider + ' — ' + failureReason(e));
-        throw e;
-      }
-    }, 'evaluator');
+    return await executeWithFallback(
+      async (provider, _model, key, signal) => {
+        try {
+          const response = await safeFetchJson('/api/evaluate-response', {
+            method: 'POST',
+            signal,
+            headers: { 'Content-Type': 'application/json', 'x-api-provider': provider, 'x-api-key': key },
+            body: JSON.stringify({ taskType: 'question-review', provider, promptData: input }),
+          });
+          if (response.success !== true || !response.data) invalid();
+          return { ...assess(response.data), providerUsed: provider };
+        } catch (e: any) {
+          limited = e?.status === 429 && !!e.json?.requestId;
+          if (limited) e.stopProviderFallback = true;
+          failures.push(provider + ' — ' + failureReason(e));
+          throw e;
+        }
+      },
+      'evaluator',
+      32000,
+    );
   } catch (e: any) {
     if (limited) throw new ReviewUnavailable('Studio request limit (429). Wait one minute before retrying.');
     if (failures.length) throw new ReviewUnavailable(failures.join('. ') + '.');

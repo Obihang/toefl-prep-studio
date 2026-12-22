@@ -57,6 +57,34 @@ async function test() {
     await reviewEndpoint(body, { 'x-api-key': 'fixture' }, res);
     assert.equal(res.data.code, 'invalid_output');
 
+    const headers = { 'x-api-key': 'fixture' };
+    const tried: string[] = [];
+    global.fetch = async (_, init) => {
+      tried.push(JSON.parse(String(init?.body)).model);
+      if (tried.length === 1) return Response.json({ error: { message: 'model retired' } }, { status: 404 });
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ answers }) } }] });
+    };
+    await reviewEndpoint(body, headers, res);
+    assert.equal(res.code, 200);
+    assert.equal(new Set(tried).size, 2);
+    for (const [error, code, http] of [
+      [new TypeError('fetch failed'), 'connection_failed', 502],
+      [new DOMException('aborted', 'AbortError'), 'provider_error', 504],
+      [Object.assign(Error('private detail'), { statusCode: 429 }), 'provider_error', 429],
+      [Error('Empty response received from fixture'), 'empty_output', 502],
+    ] as const) {
+      let attempts = 0;
+      global.fetch = async () => {
+        attempts++;
+        throw error;
+      };
+      await reviewEndpoint(body, headers, res);
+      assert.equal(attempts, 1);
+      assert.equal(res.code, http);
+      assert.equal(res.data.code, code);
+      assert(!JSON.stringify(res.data).includes('private detail'));
+    }
+
     const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     try {
       const keys = new Map([
@@ -79,6 +107,8 @@ async function test() {
           ['gemini', 'groq', '429'].every((s) => e.message.includes(s)) &&
           !e.message.includes('private detail'),
       );
+      const pool = await import('../src/services/geminiService');
+      pool.resetAllProviderCooldowns();
       calls = 0;
       global.fetch = async () => {
         calls++;
@@ -86,6 +116,8 @@ async function test() {
       };
       await assert.rejects(reviewTask(type, q), /Studio request limit/);
       assert.equal(calls, 1);
+      assert.equal(pool.getCooldownUntil('groq'), 0);
+      assert.equal(pool.getCooldownUntil('gemini'), 0);
       keys.clear();
       await assert.rejects(reviewTask(type, q), /Add a provider key/);
     } finally {

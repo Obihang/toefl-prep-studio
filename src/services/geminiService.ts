@@ -209,7 +209,8 @@ export async function executeWithFallback<T>(
     apiKey: string,
     signal?: AbortSignal
   ) => Promise<T>,
-  role: 'generator' | 'evaluator' = 'generator'
+  role: 'generator' | 'evaluator' = 'generator',
+  timeoutMs = 12000
 ): Promise<T> {
   const providerKeys = getAllProviderKeys();
   const preferred = getStoredProvider();
@@ -229,7 +230,7 @@ export async function executeWithFallback<T>(
         window.dispatchEvent(new CustomEvent('toefl_pool_status_updated'));
       }
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const models = GENERATION_MODELS[prov] || ['gemini-2.5-flash'];
         const res = await operation(prov, models[0], primaryKey, controller.signal);
@@ -349,17 +350,17 @@ export async function executeWithFallback<T>(
         GENERATION_MODELS[provider]?.[0] ||
         '';
 
-      // Make exactly 1 call per candidate provider with a strict 12-second AbortController timeout
+      // Make exactly 1 call per candidate provider with a per-operation timeout
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutId = setTimeout(() => {
           controller.abort();
           const tErr: any = new Error(
-            `Provider ${provider} timed out after 12 seconds.`
+            `Provider ${provider} timed out after ${timeoutMs / 1000} seconds.`
           );
           tErr.status = 408;
           tErr.isTimeout = true;
           reject(tErr);
-        }, 12000);
+        }, timeoutMs);
       });
 
       const res = await Promise.race([
@@ -378,6 +379,7 @@ export async function executeWithFallback<T>(
       return res;
     } catch (err: any) {
       controller.abort();
+      if (err?.stopProviderFallback === true) throw err;
       lastError = err;
       const status = err?.status || err?.statusCode || 0;
       const msg = (err?.message || String(err)).toLowerCase();

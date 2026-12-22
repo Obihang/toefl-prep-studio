@@ -13,6 +13,7 @@ export interface LlmCallOptions {
   systemInstruction?: string;
   temperature?: number;
   responseJson?: boolean;
+  timeoutMs?: number;
 }
 
 export function resolveProviderDefaults(
@@ -146,7 +147,7 @@ export async function callOpenAiCompatibleChat(options: LlmCallOptions & { requi
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 8000);
 
   try {
     let res = await fetch(endpoint, {
@@ -156,7 +157,7 @@ export async function callOpenAiCompatibleChat(options: LlmCallOptions & { requi
       signal: controller.signal,
     });
 
-    if (res.status === 400 && shouldRequireJson) {
+    if (res.status === 400 && bodyPayload.response_format) {
       delete bodyPayload.response_format;
       res = await fetch(endpoint, {
         method: 'POST',
