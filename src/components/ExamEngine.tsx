@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   CURATED_COMPLETE_WORDS,
   CURATED_READING_PASSAGES,
@@ -20,25 +20,16 @@ import {
 import { TaskType } from '../types';
 import { getLoadedCuratedTasks, syncCuratedQuestionBank } from '../utils/questionBankStorage';
 import { normalizeTaskData } from '../utils/taskNormalizer';
-import { CompleteWordsView } from './tasks/CompleteWordsView';
-import { DailyLifeView, DailyLifeTask } from './tasks/DailyLifeView';
-import { ReadingPassageView } from './tasks/ReadingPassageView';
-import { ListeningChooseResponseView, ListeningChooseResponseTask } from './tasks/ListeningChooseResponseView';
-import { ListeningDialogueView } from './tasks/ListeningDialogueView';
-import { ListeningAnnouncementView, ListeningAnnouncementTask } from './tasks/ListeningAnnouncementView';
-import { ListeningAcademicTalkView, ListeningAcademicTalkTask } from './tasks/ListeningAcademicTalkView';
-import { BuildSentenceView } from './tasks/BuildSentenceView';
-import { WriteEmailView } from './tasks/WriteEmailView';
-import { AcademicDiscussionView } from './tasks/AcademicDiscussionView';
-import { ListenRepeatView } from './tasks/ListenRepeatView';
-import { SpeakingInterviewView } from './tasks/SpeakingInterviewView';
+import type { DailyLifeTask } from './tasks/DailyLifeView';
+import type { ListeningChooseResponseTask } from './tasks/ListeningChooseResponseView';
+import type { ListeningAnnouncementTask } from './tasks/ListeningAnnouncementView';
+import type { ListeningAcademicTalkTask } from './tasks/ListeningAcademicTalkView';
+import { MockRun } from './mock/MockRun';
 import {
   convertScaledToBand6,
-  convertOverall120ToBand6,
   getCefrFromBand6,
   getCompletedQuestionIds,
 } from '../utils/scoreTracker';
-import { stopSpeaking } from '../utils/audioSpeech';
 import { hasAnyProviderKey } from '../utils/apiKey';
 import { callBackendGenerate } from '../services/geminiService';
 import { saveVerifiedQuestion } from '../utils/questionBankStorage';
@@ -1322,9 +1313,6 @@ export function buildExamBundleFromMockSet(
 export const ExamEngine: React.FC = () => {
   const [examMode, setExamMode] = useState<'official' | 'accelerated'>('official');
   const [isStarted, setIsStarted] = useState(false);
-  const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
-  const [currentTaskIndexInSection, setCurrentTaskIndexInSection] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(OFFICIAL_SECTIONS_2026[0].officialTime);
   const [isTestComplete, setIsTestComplete] = useState(false);
 
   // Full Mock Exam Sets Database state
@@ -1354,24 +1342,13 @@ export const ExamEngine: React.FC = () => {
   const [prepProgressText, setPrepProgressText] = useState<string>('');
   const [prepProgressCount, setPrepProgressCount] = useState<number>(0);
 
-  const getSectionTime = useCallback(
-    (sec: SectionConfig) => {
-      return examMode === 'official' ? sec.officialTime : sec.quickTime;
-    },
-    [examMode]
-  );
-
   // Pick initial tasks from Mock Set #1 by default
   const [testTasks, setTestTasks] = useState<ExamTaskBundle>(() => {
     return buildExamBundleFromMockSet(CURATED_MOCK_EXAM_SETS[0], 'higher', 'higher');
   });
 
   // Sync static question bank shards and Full Mock Exam Sets database on mount
-  // Also set `toefl_in_mock_test` flag so single-task views inside ExamEngine never write to single-task `scoreHistory`
   useEffect(() => {
-    try {
-      localStorage.setItem('toefl_in_mock_test', 'true');
-    } catch {}
     syncCuratedQuestionBank().catch(() => {});
     const loadSets = () => {
       syncAndGetMockExamSets()
@@ -1386,22 +1363,11 @@ export const ExamEngine: React.FC = () => {
     window.addEventListener('toefl_exam_history_updated', loadSets);
     window.addEventListener('toefl_progress_reset', loadSets);
     return () => {
-      try {
-        localStorage.setItem('toefl_in_mock_test', 'false');
-      } catch {}
       window.removeEventListener('toefl_mock_sets_updated', loadSets);
       window.removeEventListener('toefl_exam_history_updated', loadSets);
       window.removeEventListener('toefl_progress_reset', loadSets);
     };
   }, []);
-
-  // Stop all playing audio whenever section or task changes or test starts/completes
-  useEffect(() => {
-    stopSpeaking();
-    return () => {
-      stopSpeaking();
-    };
-  }, [currentSectionIndex, currentTaskIndexInSection, isStarted, isTestComplete]);
 
   // Real section scores and completion tracking
   const [sectionScores, setSectionScores] = useState<Record<'Reading' | 'Listening' | 'Speaking' | 'Writing', number>>({
@@ -1410,23 +1376,6 @@ export const ExamEngine: React.FC = () => {
     Writing: 0,
     Speaking: 0,
   });
-  const [taskScoresBySection, setTaskScoresBySection] = useState<
-    Record<'Reading' | 'Listening' | 'Speaking' | 'Writing', Record<string, number>>
-  >({
-    Reading: {},
-    Listening: {},
-    Writing: {},
-    Speaking: {},
-  });
-  const [completedSections, setCompletedSections] = useState<
-    Record<'Reading' | 'Listening' | 'Speaking' | 'Writing', boolean>
-  >({
-    Reading: false,
-    Listening: false,
-    Writing: false,
-    Speaking: false,
-  });
-
   // Persist completed Full Mock Exam result into dedicated Mock Exam History (`toefl_exam_history`) when exam finishes
   const savedAttemptRef = useRef<boolean>(false);
   useEffect(() => {
@@ -1434,7 +1383,7 @@ export const ExamEngine: React.FC = () => {
       savedAttemptRef.current = true;
       const totalScore =
         sectionScores.Reading + sectionScores.Listening + sectionScores.Writing + sectionScores.Speaking;
-      const overallBand = convertOverall120ToBand6(totalScore);
+      const overallBand = mockOverall(sectionScores);
       const cefr = getCefrFromBand6(overallBand);
       const setIdx = activeMockSet ? mockSets.findIndex((s) => s.id === activeMockSet.id) : -1;
       const setTitle = activeMockSet
@@ -1475,40 +1424,25 @@ export const ExamEngine: React.FC = () => {
     }
   }, [isTestComplete, activeMockSet, mockSets, sectionScores, readingAdaptiveTrack, listeningAdaptiveTrack]);
 
-  const currentSection = OFFICIAL_SECTIONS_2026[currentSectionIndex];
-  const currentSectionTasks = currentSection.tasks;
-  const activeTaskDescriptor = currentSectionTasks[currentTaskIndexInSection] || currentSectionTasks[0];
-
-  // Dynamically select Module 2 questions when routing from Module 1 -> Module 2
-  const routeToModule2IfNeeded = useCallback(
-    (nextTaskIdx: number) => {
-      const prevTask = currentSectionTasks[currentTaskIndexInSection];
-      const nextTask = currentSectionTasks[nextTaskIdx];
-      if (!prevTask || !nextTask) return;
-
-      if (prevTask.moduleStage === 'READING_MODULE_1' && nextTask.moduleStage === 'READING_MODULE_2') {
-        const rScores = taskScoresBySection.Reading || {};
-        const m1Keys = ['reading_m1_complete_words', 'reading_m1_daily_life', 'reading_m1_academic'];
-        const m1Recorded = m1Keys.map((k) => rScores[k]).filter((v): v is number => typeof v === 'number');
-        const m1Avg =
-          m1Recorded.length > 0 ? m1Recorded.reduce((a, b) => a + b, 0) / m1Recorded.length : 22;
-        const routedTrack: AdaptiveTrack = m1Avg >= 18 ? 'higher' : 'standard';
-        setReadingAdaptiveTrack(routedTrack);
+  const routeModule = (section: 'Reading' | 'Listening', routedTrack: AdaptiveTrack) => {
+    if (section === 'Reading') {
+      setReadingAdaptiveTrack(routedTrack);
+      if (!activeMockSet && routedTrack === 'higher') return;
 
         if (activeMockSet) {
           const rM2 =
             routedTrack === 'higher'
               ? activeMockSet.modules.readingModule2Hard
               : activeMockSet.modules.readingModule2Easy;
-          setTestTasks((prev) => ({
-            ...prev,
+          setTestTasks({
+            ...testTasks,
             completeWordsMod2: normalizeTaskData(rM2.completeWords, 'complete-words') as CompleteWordsTask,
             dailyLifeMod2: normalizeTaskData(rM2.dailyLife, 'daily-life') as DailyLifeTask,
             readingMod2: normalizeTaskData(rM2.readingPassage, 'reading-academic') as ReadingPassageTask,
-          }));
+          });
         } else {
-          setTestTasks((prev) => ({
-            ...prev,
+          setTestTasks({
+            ...testTasks,
             completeWordsMod2: pickFromBankOrFallback<CompleteWordsTask>(
               'complete-words',
               CURATED_COMPLETE_WORDS,
@@ -1530,29 +1464,19 @@ export const ExamEngine: React.FC = () => {
               'READING_MODULE_2',
               routedTrack
             ),
-          }));
+          });
         }
-      } else if (prevTask.moduleStage === 'LISTENING_MODULE_1' && nextTask.moduleStage === 'LISTENING_MODULE_2') {
-        const lScores = taskScoresBySection.Listening || {};
-        const m1Keys = [
-          'listening_m1_choose_response',
-          'listening_m1_conversation',
-          'listening_m1_announcement',
-          'listening_m1_academic_talk',
-        ];
-        const m1Recorded = m1Keys.map((k) => lScores[k]).filter((v): v is number => typeof v === 'number');
-        const m1Avg =
-          m1Recorded.length > 0 ? m1Recorded.reduce((a, b) => a + b, 0) / m1Recorded.length : 22;
-        const routedTrack: AdaptiveTrack = m1Avg >= 18 ? 'higher' : 'standard';
-        setListeningAdaptiveTrack(routedTrack);
+    } else {
+      setListeningAdaptiveTrack(routedTrack);
+      if (!activeMockSet && routedTrack === 'higher') return;
 
         if (activeMockSet) {
           const lM2 =
             routedTrack === 'higher'
               ? activeMockSet.modules.listeningModule2Hard
               : activeMockSet.modules.listeningModule2Easy;
-          setTestTasks((prev) => ({
-            ...prev,
+          setTestTasks({
+            ...testTasks,
             chooseResponseMod2: normalizeTaskData(
               lM2.chooseResponse,
               'listening-choose-response'
@@ -1566,10 +1490,10 @@ export const ExamEngine: React.FC = () => {
               lM2.academicTalk,
               'listening-academic-talk'
             ) as ListeningAcademicTalkTask,
-          }));
+          });
         } else {
-          setTestTasks((prev) => ({
-            ...prev,
+          setTestTasks({
+            ...testTasks,
             chooseResponseMod2: pickFromBankOrFallback<ListeningChooseResponseTask>(
               'listening-choose-response',
               FALLBACK_CHOOSE_RESPONSE_LIST,
@@ -1598,163 +1522,9 @@ export const ExamEngine: React.FC = () => {
               'LISTENING_MODULE_2',
               routedTrack
             ),
-          }));
+          });
         }
       }
-    },
-    [currentSectionTasks, currentTaskIndexInSection, taskScoresBySection, activeMockSet]
-  );
-
-  // Safeguard 2: Compute exact adaptive stage header badge text
-  const getAdaptiveStageHeaderBadge = (): string => {
-    switch (activeTaskDescriptor.moduleStage) {
-      case 'READING_MODULE_1':
-        return 'Reading · Module 1 of 2 (Routing Stage)';
-      case 'READING_MODULE_2':
-        return readingAdaptiveTrack === 'higher'
-          ? 'Reading · Module 2 of 2 (Adaptive Stage — Higher Difficulty Track)'
-          : 'Reading · Module 2 of 2 (Adaptive Stage — Standard Track)';
-      case 'LISTENING_MODULE_1':
-        return 'Listening · Module 1 of 2 (Routing Stage)';
-      case 'LISTENING_MODULE_2':
-        return listeningAdaptiveTrack === 'higher'
-          ? 'Listening · Module 2 of 2 (Adaptive Stage — Higher Difficulty Track)'
-          : 'Listening · Module 2 of 2 (Adaptive Stage — Standard Track)';
-      case 'WRITING_SINGLE':
-        return `Writing · ${activeTaskDescriptor.stageLabel}`;
-      case 'SPEAKING_SINGLE':
-        return `Speaking · ${activeTaskDescriptor.stageLabel}`;
-      default:
-        return activeTaskDescriptor.stageLabel;
-    }
-  };
-
-  const handleNextSection = useCallback(() => {
-    if (currentSectionIndex < OFFICIAL_SECTIONS_2026.length - 1) {
-      const nextIdx = currentSectionIndex + 1;
-      setCurrentSectionIndex(nextIdx);
-      setCurrentTaskIndexInSection(0);
-      setTimeLeft(getSectionTime(OFFICIAL_SECTIONS_2026[nextIdx]));
-    } else {
-      // Complete mock test — result is saved strictly to dedicated Mock Exam History (`toefl_exam_history`),
-      // and NEVER pushed into single-task Section Practice `scoreHistory` (`toefl_score_history`).
-      setIsTestComplete(true);
-    }
-  }, [currentSectionIndex, getSectionTime]);
-
-  // Handle section timer countdown
-  useEffect(() => {
-    if (!isStarted || isTestComplete) return;
-
-    const interval = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) return 0;
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [isStarted, currentSectionIndex, isTestComplete]);
-
-  // When timer hits zero, advance cleanly outside setState updater
-  useEffect(() => {
-    if (timeLeft === 0 && !isTestComplete && isStarted) {
-      handleNextSection();
-    }
-  }, [timeLeft, isTestComplete, isStarted, handleNextSection]);
-
-  const handleTaskComplete = (
-    section: 'Reading' | 'Listening' | 'Speaking' | 'Writing',
-    slotKey: string,
-    rawScoreOrObj: any
-  ) => {
-    const numericScore =
-      typeof rawScoreOrObj === 'number'
-        ? rawScoreOrObj
-        : typeof rawScoreOrObj?.scaledScore === 'number'
-        ? rawScoreOrObj.scaledScore
-        : typeof rawScoreOrObj?.scaledScore30 === 'number'
-        ? rawScoreOrObj.scaledScore30
-        : 0;
-
-    setTaskScoresBySection((prev) => {
-      const updatedForSection = {
-        ...(prev[section] || {}),
-        [slotKey]: numericScore,
-      };
-      const values = Object.values(updatedForSection);
-      const avgScaled =
-        values.length > 0 ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : numericScore;
-      setSectionScores((sPrev) => ({ ...sPrev, [section]: avgScaled }));
-
-      // Update adaptive routing track based on Module 1 performance (>= 60% / >= 18/30 -> higher)
-      if (section === 'Reading' && slotKey.startsWith('reading_m1_')) {
-        const m1Keys = ['reading_m1_complete_words', 'reading_m1_daily_life', 'reading_m1_academic'];
-        const m1Vals = m1Keys
-          .map((k) => updatedForSection[k])
-          .filter((v): v is number => typeof v === 'number');
-        if (m1Vals.length > 0) {
-          const m1Avg = m1Vals.reduce((a, b) => a + b, 0) / m1Vals.length;
-          const nextTrack: AdaptiveTrack = m1Avg >= 18 ? 'higher' : 'standard';
-          setReadingAdaptiveTrack(nextTrack);
-          if (activeMockSet) {
-            const rM2 =
-              nextTrack === 'higher'
-                ? activeMockSet.modules.readingModule2Hard
-                : activeMockSet.modules.readingModule2Easy;
-            setTestTasks((tPrev) => ({
-              ...tPrev,
-              completeWordsMod2: normalizeTaskData(rM2.completeWords, 'complete-words') as CompleteWordsTask,
-              dailyLifeMod2: normalizeTaskData(rM2.dailyLife, 'daily-life') as DailyLifeTask,
-              readingMod2: normalizeTaskData(rM2.readingPassage, 'reading-academic') as ReadingPassageTask,
-            }));
-          }
-        }
-      } else if (section === 'Listening' && slotKey.startsWith('listening_m1_')) {
-        const m1Keys = [
-          'listening_m1_choose_response',
-          'listening_m1_conversation',
-          'listening_m1_announcement',
-          'listening_m1_academic_talk',
-        ];
-        const m1Vals = m1Keys
-          .map((k) => updatedForSection[k])
-          .filter((v): v is number => typeof v === 'number');
-        if (m1Vals.length > 0) {
-          const m1Avg = m1Vals.reduce((a, b) => a + b, 0) / m1Vals.length;
-          const nextTrack: AdaptiveTrack = m1Avg >= 18 ? 'higher' : 'standard';
-          setListeningAdaptiveTrack(nextTrack);
-          if (activeMockSet) {
-            const lM2 =
-              nextTrack === 'higher'
-                ? activeMockSet.modules.listeningModule2Hard
-                : activeMockSet.modules.listeningModule2Easy;
-            setTestTasks((tPrev) => ({
-              ...tPrev,
-              chooseResponseMod2: normalizeTaskData(
-                lM2.chooseResponse,
-                'listening-choose-response'
-              ) as ListeningChooseResponseTask,
-              listeningMod2: normalizeTaskData(lM2.conversation, 'listening-dialogue') as ListeningTask,
-              announcementMod2: normalizeTaskData(
-                lM2.announcement,
-                'listening-announcement'
-              ) as ListeningAnnouncementTask,
-              academicTalkMod2: normalizeTaskData(
-                lM2.academicTalk,
-                'listening-academic-talk'
-              ) as ListeningAcademicTalkTask,
-            }));
-          }
-        }
-      }
-
-      return {
-        ...prev,
-        [section]: updatedForSection,
-      };
-    });
-    setCompletedSections((prev) => ({ ...prev, [section]: true }));
   };
 
   // Start a specific pre-built or AI-generated Full Mock Exam Set
@@ -1764,13 +1534,8 @@ export const ExamEngine: React.FC = () => {
     setReadingAdaptiveTrack('higher');
     setListeningAdaptiveTrack('higher');
     setSectionScores({ Reading: 0, Listening: 0, Writing: 0, Speaking: 0 });
-    setTaskScoresBySection({ Reading: {}, Listening: {}, Writing: {}, Speaking: {} });
-    setCompletedSections({ Reading: false, Listening: false, Writing: false, Speaking: false });
     const bundle = buildExamBundleFromMockSet(mockSet, 'higher', 'higher');
     setTestTasks(bundle);
-    setCurrentSectionIndex(0);
-    setCurrentTaskIndexInSection(0);
-    setTimeLeft(getSectionTime(OFFICIAL_SECTIONS_2026[0]));
     setIsTestComplete(false);
     setIsStarted(true);
   };
@@ -1811,8 +1576,6 @@ export const ExamEngine: React.FC = () => {
       setReadingAdaptiveTrack('higher');
       setListeningAdaptiveTrack('higher');
       setSectionScores({ Reading: 0, Listening: 0, Writing: 0, Speaking: 0 });
-      setTaskScoresBySection({ Reading: {}, Listening: {}, Writing: {}, Speaking: {} });
-      setCompletedSections({ Reading: false, Listening: false, Writing: false, Speaking: false });
       const bundle = await buildFullExamBundleAsync(
         usedQuestionIdsRef.current,
         'higher',
@@ -1824,18 +1587,12 @@ export const ExamEngine: React.FC = () => {
         }
       );
       setTestTasks(bundle);
-      setCurrentSectionIndex(0);
-      setCurrentTaskIndexInSection(0);
-      setTimeLeft(getSectionTime(OFFICIAL_SECTIONS_2026[0]));
       setIsTestComplete(false);
       setIsStarted(true);
     } catch (err) {
       console.error('[ExamEngine] Error preparing exam bundle:', err);
       usedQuestionIdsRef.current.clear();
       setTestTasks(pickRandomTasks(usedQuestionIdsRef.current, 'higher', 'higher'));
-      setCurrentSectionIndex(0);
-      setCurrentTaskIndexInSection(0);
-      setTimeLeft(getSectionTime(OFFICIAL_SECTIONS_2026[0]));
       setIsTestComplete(false);
       setIsStarted(true);
     } finally {
@@ -1850,19 +1607,8 @@ export const ExamEngine: React.FC = () => {
     setReadingAdaptiveTrack('higher');
     setListeningAdaptiveTrack('higher');
     setSectionScores({ Reading: 0, Listening: 0, Writing: 0, Speaking: 0 });
-    setTaskScoresBySection({ Reading: {}, Listening: {}, Writing: {}, Speaking: {} });
-    setCompletedSections({ Reading: false, Listening: false, Writing: false, Speaking: false });
-    setCurrentSectionIndex(0);
-    setCurrentTaskIndexInSection(0);
-    setTimeLeft(getSectionTime(OFFICIAL_SECTIONS_2026[0]));
     setIsTestComplete(false);
     setIsStarted(false);
-  };
-
-  const formatTimer = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
   if (!isStarted) {
@@ -1898,7 +1644,7 @@ export const ExamEngine: React.FC = () => {
             </div>
             <h2 className="text-xl font-bold text-slate-900">{viewingSavedReportSet.title}</h2>
             <p className="text-xs text-slate-500">
-              Official 2026 Mock Test Score Report · Completed{' '}
+              Estimated Mock Test Scores · Completed{' '}
               {new Date(rep.completedAt).toLocaleDateString('en-US', {
                 month: 'short',
                 day: 'numeric',
@@ -2000,11 +1746,11 @@ export const ExamEngine: React.FC = () => {
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                Official 2026 ETS Multistage Adaptive Exam · Dedicated Mock Exam Database
+                Adaptive mock tests · Timing and scores are estimates
               </div>
               <h2 className="text-2xl font-bold text-slate-900">TOEFL iBT® Full Mock Test Center</h2>
               <p className="text-xs sm:text-sm text-slate-500 max-w-2xl">
-                Choose a complete, unspoiled Full-Length Mock Exam Set from the database or generate a brand-new AI Mock Set. Each set includes dedicated <strong>Module 1 (Routing) → Module 2 (Upper-Tier &amp; Standard Adaptive)</strong> tracks across <strong>Reading, Listening, Writing, and Speaking</strong> with zero overlap with Section Practice or Coach Mode.
+                Reading and Listening adapt after Module 1. Short sets draw extra questions from the practice bank, so you may recognize some items. Results are saved only in mock test history.
               </p>
             </div>
 
@@ -2019,8 +1765,8 @@ export const ExamEngine: React.FC = () => {
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                <span>⏱️ Official ETS 2026 Timing</span>
-                <span className="font-mono text-[11px] opacity-85">90m</span>
+                <span>⏱️ Standard simulation</span>
+                <span className="font-mono text-[11px] opacity-85">~90m</span>
               </button>
               <button
                 type="button"
@@ -2032,7 +1778,7 @@ export const ExamEngine: React.FC = () => {
                 }`}
               >
                 <span>⚡ Accelerated Practice Timing</span>
-                <span className="font-mono text-[11px] opacity-85">45m</span>
+                <span className="font-mono text-[11px] opacity-85">~45m</span>
               </button>
             </div>
           </div>
@@ -2286,7 +2032,7 @@ export const ExamEngine: React.FC = () => {
     const listeningBand = convertScaledToBand6(sectionScores.Listening, 'Listening');
     const writingBand = convertScaledToBand6(sectionScores.Writing, 'Writing');
     const speakingBand = convertScaledToBand6(sectionScores.Speaking, 'Speaking');
-    const overallBand = convertOverall120ToBand6(totalScore);
+    const overallBand = mockOverall(sectionScores);
     const cefr = getCefrFromBand6(overallBand);
     const isUpperTierOverall =
       readingAdaptiveTrack === 'higher' || listeningAdaptiveTrack === 'higher';
@@ -2297,7 +2043,7 @@ export const ExamEngine: React.FC = () => {
           <div className="w-12 h-12 bg-teal-100 text-teal-800 rounded-full flex items-center justify-center mx-auto">
             <Award className="w-6 h-6" />
           </div>
-          <h2 className="text-2xl font-bold text-slate-900">Official 2026 Mock Test Score Report</h2>
+          <h2 className="text-2xl font-bold text-slate-900">Estimated Mock Test Scores</h2>
           {activeMockSet && (
             <div className="text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1 rounded-full inline-block">
               {activeMockSet.title}
@@ -2400,264 +2146,26 @@ export const ExamEngine: React.FC = () => {
     );
   }
 
-  const adaptiveStageBadgeText = getAdaptiveStageHeaderBadge();
-  const isAdaptiveModule2 =
-    activeTaskDescriptor.moduleStage === 'READING_MODULE_2' ||
-    activeTaskDescriptor.moduleStage === 'LISTENING_MODULE_2';
-
   return (
-    <div className="space-y-5">
-      {/* Test Progress & Section Header with Clear Module 1 vs. Module 2 Adaptive Stage Badge */}
-      <div className="bg-slate-900 text-white p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="px-2.5 py-1 bg-teal-600 text-white rounded text-xs font-bold uppercase tracking-wider">
-            Section {currentSectionIndex + 1} / {OFFICIAL_SECTIONS_2026.length}
-          </span>
-          <span className="font-semibold text-sm sm:text-base">{currentSection.name}</span>
-          <span
-            className={`px-3 py-1 rounded-lg text-xs font-bold border flex items-center gap-1.5 ${
-              isAdaptiveModule2
-                ? 'bg-emerald-900/80 text-emerald-200 border-emerald-500/50'
-                : 'bg-slate-800 text-teal-300 border-slate-700'
-            }`}
-          >
-            <GitBranch className="w-3.5 h-3.5 shrink-0" />
-            <span>{adaptiveStageBadgeText}</span>
-          </span>
-          <span className="text-xs text-slate-400">·</span>
-          <span className="text-xs font-medium text-slate-200">{activeTaskDescriptor.label}</span>
-        </div>
-        <div className="flex items-center gap-3 self-end sm:self-center">
-          <div className="flex items-center gap-2 font-mono text-base font-bold bg-slate-800 px-3 py-1 rounded-lg border border-slate-700 text-teal-400">
-            <Clock className="w-4 h-4 text-slate-400" />
-            <span>{formatTimer(timeLeft)}</span>
-          </div>
-          {currentTaskIndexInSection < currentSectionTasks.length - 1 && (
-            <button
-              type="button"
-              onClick={() => {
-                const nextIdx = currentTaskIndexInSection + 1;
-                routeToModule2IfNeeded(nextIdx);
-                setCurrentTaskIndexInSection(nextIdx);
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-            >
-              <span>Next Task</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <button
-            onClick={handleNextSection}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-          >
-            <span>{currentSectionIndex < OFFICIAL_SECTIONS_2026.length - 1 ? 'Next Section' : 'Finish Exam'}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Section Module / Task Stepper */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {currentSectionTasks.map((t, idx) => {
-          const isCurrent = idx === currentTaskIndexInSection;
-          const isDone = taskScoresBySection[currentSection.sectionKey]?.[t.slotKey] !== undefined;
-          return (
-            <button
-              key={t.slotKey}
-              type="button"
-              onClick={() => {
-                routeToModule2IfNeeded(idx);
-                setCurrentTaskIndexInSection(idx);
-              }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap cursor-pointer ${
-                isCurrent
-                  ? 'bg-teal-800 text-white border-teal-800 shadow-xs'
-                  : isDone
-                  ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span className="font-mono text-[11px] opacity-80">{t.stageLabel}</span>
-              <span>·</span>
-              <span>{t.label}</span>
-              {isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Render Current Task Component (All 12 Official 2026 Task Types across Module 1 & Module 2) */}
-      <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs">
-        {/* READING SECTION — MODULE 1 & MODULE 2 */}
-        {activeTaskDescriptor.taskType === TaskType.READING_COMPLETE_WORDS && (
-          <CompleteWordsView
-            key={`${activeTaskDescriptor.slotKey}-${
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.completeWordsMod2.id
-                : testTasks.completeWordsMod1.id
-            }`}
-            task={
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.completeWordsMod2
-                : testTasks.completeWordsMod1
-            }
-            onComplete={(score) =>
-              handleTaskComplete('Reading', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-        {activeTaskDescriptor.taskType === TaskType.READING_DAILY_LIFE && (
-          <DailyLifeView
-            key={`${activeTaskDescriptor.slotKey}-${
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.dailyLifeMod2.id
-                : testTasks.dailyLifeMod1.id
-            }`}
-            task={
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.dailyLifeMod2
-                : testTasks.dailyLifeMod1
-            }
-            onComplete={(score) =>
-              handleTaskComplete('Reading', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-        {activeTaskDescriptor.taskType === TaskType.READING_ACADEMIC && (
-          <ReadingPassageView
-            key={`${activeTaskDescriptor.slotKey}-${
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.readingMod2.id
-                : testTasks.readingMod1.id
-            }`}
-            task={
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.readingMod2
-                : testTasks.readingMod1
-            }
-            onComplete={(score) =>
-              handleTaskComplete('Reading', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-
-        {/* LISTENING SECTION — MODULE 1 & MODULE 2 */}
-        {activeTaskDescriptor.taskType === TaskType.LISTENING_CHOOSE_RESPONSE && (
-          <ListeningChooseResponseView
-            key={`${activeTaskDescriptor.slotKey}-${
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.chooseResponseMod2.id
-                : testTasks.chooseResponseMod1.id
-            }`}
-            task={
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.chooseResponseMod2
-                : testTasks.chooseResponseMod1
-            }
-            onComplete={(score) =>
-              handleTaskComplete('Listening', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-        {activeTaskDescriptor.taskType === TaskType.LISTENING_CONVERSATION && (
-          <ListeningDialogueView
-            key={`${activeTaskDescriptor.slotKey}-${
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.listeningMod2.id
-                : testTasks.listeningMod1.id
-            }`}
-            task={
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.listeningMod2
-                : testTasks.listeningMod1
-            }
-            onComplete={(score) =>
-              handleTaskComplete('Listening', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-        {activeTaskDescriptor.taskType === TaskType.LISTENING_ANNOUNCEMENT && (
-          <ListeningAnnouncementView
-            key={`${activeTaskDescriptor.slotKey}-${
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.announcementMod2.id
-                : testTasks.announcementMod1.id
-            }`}
-            task={
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.announcementMod2
-                : testTasks.announcementMod1
-            }
-            onComplete={(score) =>
-              handleTaskComplete('Listening', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-        {activeTaskDescriptor.taskType === TaskType.LISTENING_ACADEMIC_TALK && (
-          <ListeningAcademicTalkView
-            key={`${activeTaskDescriptor.slotKey}-${
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.academicTalkMod2.id
-                : testTasks.academicTalkMod1.id
-            }`}
-            task={
-              activeTaskDescriptor.moduleNumber === 2
-                ? testTasks.academicTalkMod2
-                : testTasks.academicTalkMod1
-            }
-            onComplete={(score) =>
-              handleTaskComplete('Listening', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-
-        {/* WRITING SECTION (3 Tasks) */}
-        {activeTaskDescriptor.taskType === TaskType.WRITING_BUILD_SENTENCE && (
-          <BuildSentenceView
-            task={testTasks.buildSentence}
-            onComplete={(score) =>
-              handleTaskComplete('Writing', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-        {activeTaskDescriptor.taskType === TaskType.WRITING_EMAIL && (
-          <WriteEmailView
-            task={testTasks.writeEmail}
-            onComplete={(score) =>
-              handleTaskComplete('Writing', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-        {activeTaskDescriptor.taskType === TaskType.WRITING_DISCUSSION && (
-          <AcademicDiscussionView
-            task={testTasks.writing}
-            onComplete={(score) =>
-              handleTaskComplete('Writing', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-
-        {/* SPEAKING SECTION (2 Tasks) */}
-        {activeTaskDescriptor.taskType === TaskType.SPEAKING_LISTEN_REPEAT && (
-          <ListenRepeatView
-            task={testTasks.listenRepeat}
-            onComplete={(score) =>
-              handleTaskComplete('Speaking', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-        {activeTaskDescriptor.taskType === TaskType.SPEAKING_INTERVIEW && (
-          <SpeakingInterviewView
-            task={testTasks.speaking}
-            onComplete={(score) =>
-              handleTaskComplete('Speaking', activeTaskDescriptor.slotKey, score)
-            }
-          />
-        )}
-      </div>
-    </div>
+    <MockRun
+      bundle={testTasks}
+      accelerated={examMode === 'accelerated'}
+      onRoute={routeModule}
+      onExit={handleRetake}
+      onFinish={(scores) => {
+        setSectionScores(scores);
+        setIsTestComplete(true);
+      }}
+    />
   );
 };
+
+function mockOverall(scores: Record<'Reading' | 'Listening' | 'Writing' | 'Speaking', number>) {
+  const bands = (Object.keys(scores) as (keyof typeof scores)[]).map(section =>
+    convertScaledToBand6(scores[section], section)
+  );
+  return Math.round(bands.reduce((sum, band) => sum + band, 0) / 2) / 2;
+}
 
 export const MockTestView = ExamEngine;
 export default ExamEngine;
