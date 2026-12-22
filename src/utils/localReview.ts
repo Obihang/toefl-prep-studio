@@ -1,0 +1,112 @@
+import { instruction } from './reviewPrompt';
+
+export type LocalConfig = { key: string; models: [string, string, string] };
+
+// Kept in this page's memory only. Neither the key nor the routing configuration
+// belongs in the question bank, backup, browser storage or app provider pool.
+let active: LocalConfig | null = null;
+export function loadLocalConfig() {
+  return active;
+}
+export function setLocalConfig(config: LocalConfig | null) {
+  active = config;
+}
+
+function failure(status: number, message: string) {
+  return Object.assign(new Error(message), { status });
+}
+
+async function localRequest(key: string, body?: string) {
+  const signal = AbortSignal.timeout(body ? 65000 : 12000);
+  const path = body ? '/chat/completions' : '/models';
+  try {
+    const response = await fetch('http://127.0.0.1:3011/v1' + path, {
+      method: body ? 'POST' : 'GET',
+      signal,
+      body,
+      headers: {
+        ...(key.trim() ? { Authorization: 'Bearer ' + key.trim() } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    });
+    return {
+      status: response.status,
+      ok: response.ok,
+      via: response.headers.get('X-Routed-Via')?.trim(),
+      text: response.ok ? await response.text() : '',
+    };
+  } catch {
+    if (signal.aborted) throw failure(408, 'FreeLLMAPI timed out.');
+    throw failure(
+      0,
+      'Cannot reach FreeLLMAPI. Check the bridge on port 3011 and browser local network permissions.',
+    );
+  }
+}
+
+async function request(key: string, body?: string) {
+  const { status, ok, via, text } = await localRequest(key, body);
+  if (!ok) {
+    const hint = [401, 403].includes(status)
+      ? ' Check your unified key.'
+      : status === 429
+        ? ' Wait before retrying.'
+        : '';
+    throw failure(status, 'FreeLLMAPI returned HTTP ' + status + '.' + hint);
+  }
+  try {
+    return { json: JSON.parse(text), via };
+  } catch {
+    throw new SyntaxError('FreeLLMAPI returned an invalid response.');
+  }
+}
+
+export async function listLocalModels(key: string): Promise<string[]> {
+  const { json } = await request(key);
+  const models = new Set<string>();
+  if (Array.isArray(json?.data)) {
+    for (const row of json.data) {
+      if (typeof row?.id === 'string' && row.id.trim()) models.add(row.id.trim());
+    }
+  }
+  if (!models.size) throw new Error('FreeLLMAPI returned no available models.');
+  return [...models];
+}
+
+export async function askLocal(
+  config: LocalConfig,
+  slot: number,
+  input: any,
+): Promise<{ data: any; model: string }> {
+  const model = config.models[slot];
+  if (!Number.isInteger(slot) || slot < 0 || slot > 2 || !model?.trim())
+    throw failure(400, 'Select a FreeLLMAPI model for this slot.');
+  const prompt = JSON.stringify(input);
+  if (!['choices', 'proofread', 'sentences', 'prompt'].includes(input?.mode) || prompt.length > 50000)
+    throw failure(400, 'Invalid question review input.');
+  const { json, via } = await request(
+    config.key,
+    JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: instruction },
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0,
+      stream: false,
+    }),
+  );
+  try {
+    const text = json.choices[0].message.content.trim();
+    const data = JSON.parse(text.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new SyntaxError();
+    const reported = typeof json.model === 'string' ? json.model.trim() : '';
+    return { data, model: via || reported || '' };
+  } catch {
+    throw new SyntaxError('FreeLLMAPI returned an incomplete or invalid review.');
+  }
+}

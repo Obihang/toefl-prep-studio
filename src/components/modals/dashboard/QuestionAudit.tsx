@@ -9,7 +9,18 @@ import {
 } from 'firebase/firestore';
 import { db, ensureAuthenticated } from '../../../firebase';
 import { isDevAdminUnlocked, computeContentHash } from '../../../utils/questionBankStorage';
-import { ReviewUnavailable, reviewTask } from '../../../utils/aiQuestionReview';
+import { panelReview } from '../../../utils/panelReview';
+import { loadLocalConfig, type LocalConfig } from '../../../utils/localReview';
+import { LocalReviewSettings } from './LocalReviewSettings';
+import { runAudit } from '../../../utils/auditRunner';
+import {
+  loadCheckpoint,
+  saveCheckpoint,
+  reconcileCheckpoint,
+  clearCheckpoint,
+  type Checkpoint,
+  type Finding,
+} from '../../../utils/auditCheckpoint';
 import {
   auditBanks,
   enumerateTargets,
@@ -21,7 +32,7 @@ import {
   type Patch,
 } from '../../../utils/auditTargets';
 
-type Finding = { target: AuditTarget; reason: string; patch?: Patch; saved?: boolean };
+const empty: Checkpoint = { scope: 'all', queue: [], findings: [], deferred: [], cursor: 0 };
 const button = 'rounded-lg border border-teal-700 text-teal-900 px-3 py-2 disabled:opacity-50';
 const primary = button + ' bg-teal-700 !text-white';
 const banks = Object.keys(auditBanks) as Bank[];
@@ -52,9 +63,14 @@ async function applyFinding({ target, patch }: Finding) {
     throw Error('Could not verify the saved fields. Reload the audit to check.');
 }
 
-async function inspect(target: AuditTarget, report: (provider?: string) => void): Promise<Finding | null> {
+async function inspect(
+  target: AuditTarget,
+  config: LocalConfig | null,
+  multi: boolean,
+  report: (provider?: string) => void,
+): Promise<Finding | null> {
   if (!target.type) return { target, reason: 'Missing task type. Check manually.' };
-  const result = await reviewTask(target.type, target.content);
+  const result = await panelReview(target.type, target.content, config, multi);
   report(result.providerUsed);
   if (result.status === 'pass') return null;
   if (target.protected) return { target, reason: 'Manual edit protected. ' + result.reason };
@@ -98,9 +114,20 @@ function ChangePreview({ target, patch }: { target: AuditTarget; patch: Patch })
 export function QuestionAudit() {
   const [scope, setScope] = useState<Bank | 'all'>('all');
   const [busy, setBusy] = useState<'' | 'loading' | 'scan' | 'apply'>('');
-  const [queue, setQueue] = useState<AuditTarget[]>([]);
-  const [cursor, setCursor] = useState(0);
-  const [findings, setFindings] = useState<Finding[]>([]);
+  const [cp, setCp] = useState(empty);
+  const [saved, setSaved] = useState(loadCheckpoint);
+  const [warning, setWarning] = useState(false);
+  const [config, setConfig] = useState(loadLocalConfig);
+  const [multi, setMulti] = useState(true);
+  const { queue, cursor, findings, deferred } = cp;
+  const total = queue.length + deferred.length;
+  function persist(next: Checkpoint) {
+    if (!mounted.current) return;
+    setCp(next);
+    const ok = saveCheckpoint(next);
+    if (ok) setSaved(next);
+    setWarning(!ok);
+  }
   const [status, setStatus] = useState('');
   const stop = useRef(false);
   const mounted = useRef(true);
@@ -112,21 +139,30 @@ export function QuestionAudit() {
     };
   }, []);
 
-  async function load() {
+  async function load(restore = false) {
+    if (
+      !restore &&
+      (saved || total) &&
+      !window.confirm('Replace the previous audit and its findings with a fresh scan?')
+    )
+      return;
+    const bankScope = restore && saved ? saved.scope : scope;
     setBusy('loading');
     setStatus('Loading Firebase records…');
     try {
       await requireAdmin();
       const lists = await Promise.all(
-        (scope === 'all' ? banks : [scope]).map(async (bank) => {
+        (bankScope === 'all' ? banks : [bankScope]).map(async (bank) => {
           const snapshots = await getDocsFromServer(collection(db, bank));
           return snapshots.docs.flatMap((s) => enumerateTargets(bank, s.id, s.data()));
         }),
       );
       const tasks = lists.flat();
-      setQueue(tasks);
-      setCursor(0);
-      setFindings([]);
+      if (!mounted.current || !isDevAdminUnlocked()) return;
+      setScope(bankScope);
+      persist(
+        restore && saved ? reconcileCheckpoint(saved, tasks) : { ...empty, scope: bankScope, queue: tasks },
+      );
       setStatus(
         tasks.length ? 'Ready. Start to send tasks for review.' : 'No active tasks in this selection.',
       );
@@ -140,39 +176,29 @@ export function QuestionAudit() {
   async function run(single = false) {
     stop.current = false;
     setBusy('scan');
-    let i = cursor;
-    let authorized = false;
-    let checkedBy = 'Local checks flagged the task before any AI call.';
+    let checkedBy = '';
     try {
       await requireAdmin();
-      authorized = true;
-      const end = single ? cursor + 1 : queue.length;
-      for (; i < end && !stop.current; i++) {
-        if (!isDevAdminUnlocked()) {
-          authorized = false;
-          throw Error();
-        }
-        setStatus('Checking ' + queue[i].label);
-        const finding = await inspect(queue[i], (provider) => {
-          if (provider) checkedBy = 'Review received from ' + provider + '.';
-        });
-        if (!mounted.current) return;
-        if (finding) setFindings((prev) => [...prev, finding]);
-        setCursor(i + 1);
-      }
-      setStatus(
-        (single && i > cursor ? checkedBy + ' ' : '') +
-          (i === queue.length
-            ? 'Audit complete. Review flagged tasks below.'
-            : 'Paused. Resume to continue.'),
-      );
-    } catch (e) {
-      const reason = !authorized
-        ? 'Sign in and unlock Dev Admin.'
-        : e instanceof ReviewUnavailable
-          ? e.message
-          : 'Could not process this task. Reload and try again.';
-      setStatus('Paused at task ' + (i + 1) + '. ' + reason + ' Retry keeps your progress.');
+      const message = await runAudit(cp, {
+        single,
+        inspect: (target) =>
+          inspect(target, config, multi, (provider) => {
+            checkedBy = provider
+              ? 'Review received from ' + provider + '. '
+              : 'Local checks flagged this task. ';
+          }),
+        progress: persist,
+        status: setStatus,
+        stopped: () => stop.current || !mounted.current || !isDevAdminUnlocked(),
+        wait: async (ms) => {
+          const until = Date.now() + ms;
+          while (Date.now() < until && !stop.current && mounted.current && isDevAdminUnlocked())
+            await new Promise((resolve) => setTimeout(resolve, Math.min(250, until - Date.now())));
+        },
+      });
+      setStatus((single ? checkedBy : '') + message);
+    } catch {
+      setStatus('Paused. Check sign-in, Dev Admin access and provider settings. Progress was retained.');
     } finally {
       setBusy('');
     }
@@ -183,7 +209,7 @@ export function QuestionAudit() {
     setStatus('Saving and verifying…');
     try {
       await applyFinding(f);
-      setFindings((prev) => prev.map((v) => (v === f ? { ...v, saved: true } : v)));
+      persist({ ...cp, findings: findings.map((v) => (v === f ? { ...v, saved: true } : v)) });
       setStatus('Verified in Firebase. Reload the studio after reviewing to refresh practice.');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Apply failed. Check Firebase and reload the audit.');
@@ -199,9 +225,55 @@ export function QuestionAudit() {
         content and may charge for requests. AI can make mistakes. Each correction needs your approval.
       </p>
       <p className="text-xs">
-        Keep this tab open. Closing it or loading again clears results. Export a backup before applying
-        changes.
+        Keep this tab open while scanning. This browser saves one audit after each task. Restore checks
+        Firebase again for changed tasks. Export a backup before applying changes.
       </p>
+      <LocalReviewSettings config={config} onChange={setConfig} disabled={!!busy} />
+      {config && (
+        <label className="block">
+          <input
+            type="checkbox"
+            checked={multi}
+            disabled={!!busy}
+            onChange={(e) => setMulti(e.target.checked)}
+          />{' '}
+          Ask additional models about flagged tasks. Repairs require two agreeing models when enabled.
+        </label>
+      )}
+      {warning && (
+        <p role="alert">
+          Browser storage unavailable or full. Keep this tab open. Recent results are in memory only.
+        </p>
+      )}
+      {saved && (
+        <div className="flex flex-wrap items-center gap-2">
+          {!total && (
+            <button type="button" className={button} disabled={!!busy} onClick={() => load(true)}>
+              Restore progress ({saved.cursor} checked · {saved.scope})
+            </button>
+          )}
+          <button
+            type="button"
+            className={button}
+            disabled={!!busy}
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Clear this browser’s audit progress and findings? Firebase questions stay unchanged.',
+                )
+              ) {
+                clearCheckpoint();
+                setSaved(null);
+                setCp(empty);
+                setWarning(false);
+                setStatus('');
+              }
+            }}
+          >
+            Clear progress
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <select
           aria-label="Audit scope"
@@ -209,10 +281,14 @@ export function QuestionAudit() {
           value={scope}
           disabled={!!busy}
           onChange={(e) => {
+            if (
+              warning &&
+              total &&
+              !window.confirm('Recent progress could not be saved. Discard these results?')
+            )
+              return;
             setScope(e.target.value as Bank | 'all');
-            setQueue([]);
-            setFindings([]);
-            setCursor(0);
+            setCp(empty);
             setStatus('');
           }}
         >
@@ -223,7 +299,7 @@ export function QuestionAudit() {
             </option>
           ))}
         </select>
-        <button type="button" className={button} disabled={!!busy} onClick={load}>
+        <button type="button" className={button} disabled={!!busy} onClick={() => load()}>
           Load tasks
         </button>
         {busy === 'scan' ? (
@@ -238,30 +314,32 @@ export function QuestionAudit() {
             Pause
           </button>
         ) : (
-          cursor < queue.length && (
+          cursor < total && (
             <button type="button" className={primary} disabled={!!busy} onClick={() => run()}>
-              {status.startsWith('Paused at task')
-                ? 'Retry and continue'
-                : cursor
-                  ? 'Resume'
-                  : 'Start auto audit'}{' '}
-              ({queue.length - cursor})
+              {cursor === queue.length
+                ? 'Retry deferred'
+                : status.startsWith('Paused at task')
+                  ? 'Retry and continue'
+                  : cursor
+                    ? 'Resume'
+                    : 'Start auto audit'}{' '}
+              ({total - cursor})
             </button>
           )
         )}
-        {busy !== 'scan' && cursor < queue.length && (
+        {busy !== 'scan' && cursor < total && (
           <button type="button" className={button} disabled={!!busy} onClick={() => run(true)}>
             Check one task
           </button>
         )}
       </div>
-      {queue.length > 0 && (
+      {total > 0 && (
         <div>
-          <progress className="w-full accent-teal-700" value={cursor} max={queue.length} />
+          <progress className="w-full accent-teal-700" value={cursor} max={total} />
           <p>
-            {cursor} of {queue.length} checked · {cursor - findings.length} passed ·{' '}
+            {cursor} of {total} checked · {cursor - findings.length} passed ·{' '}
             {findings.filter((f) => !f.saved).length} flagged · {findings.filter((f) => f.saved).length}{' '}
-            verified repairs
+            verified repairs · {deferred.length} deferred
           </p>
         </div>
       )}

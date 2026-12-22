@@ -6,6 +6,7 @@ export type ReviewResult = {
   reason: string;
   corrected?: any;
   providerUsed?: string;
+  modelUsed?: string;
 };
 type Reviewer = (input: any) => Promise<any>;
 
@@ -61,7 +62,7 @@ async function requestReview(input: any, assess: (data: any) => ReviewResult): P
             body: JSON.stringify({ taskType: 'question-review', provider, promptData: input }),
           });
           if (response.success !== true || !response.data) invalid();
-          return { ...assess(response.data), providerUsed: provider };
+          return { ...assess(response.data), providerUsed: provider, modelUsed: response.modelUsed };
         } catch (e: any) {
           limited = e?.status === 429 && !!e.json?.requestId;
           if (limited) e.stopProviderFallback = true;
