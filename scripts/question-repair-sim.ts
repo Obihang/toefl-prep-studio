@@ -6,6 +6,17 @@ import {
   normalizeBuildSentenceItem,
 } from '../src/utils/taskNormalizer';
 import { repairPassage } from '../src/utils/questionRepairs';
+import { repairSaved, sameRepairValue } from '../src/utils/planRepair';
+
+const items = [{ answer: 'a', words: ['a', 'b'] }];
+const reordered = [{ words: ['a', 'b'], answer: 'a' }];
+const plan = { path: 'mock_exam_sets/test', fields: { 'writing.items': items }, changes: [] };
+assert(sameRepairValue(items, reordered));
+assert(repairSaved(plan, { writing: { items: reordered }, other: 1 }));
+assert(!repairSaved(plan, { writing: { items: [{ ...items[0], answer: 'b' }] } }));
+assert(!repairSaved(plan, undefined));
+assert(!sameRepairValue(items, [{ ...items[0], words: ['b', 'a'] }]));
+assert(!sameRepairValue(items, [{ ...items[0], extra: true }]));
 
 const damaged =
   'Many organisms produce light thrgh chical reactns invlving specl protns. This stnge phenomenon';

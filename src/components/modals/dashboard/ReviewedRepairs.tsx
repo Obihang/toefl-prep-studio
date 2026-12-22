@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { doc, getDocFromServer, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db, ensureAuthenticated } from '../../../firebase';
 import { getIdbStoreName, isDevAdminUnlocked, openIndexedDB } from '../../../utils/questionBankStorage';
-import { planRepair, repairPaths, type Plan } from '../../../utils/planRepair';
+import { planRepair, repairPaths, repairSaved, sameRepairValue, type Plan } from '../../../utils/planRepair';
 
 // Only refresh a matching cached version. Do not copy unrelated cloud fields into local records.
 async function refreshCache(plans: Plan[]) {
@@ -75,15 +75,27 @@ export function ReviewedRepairs() {
         for (const [i, snap] of snapshots.entries()) {
           const expected = plans[i];
           const fresh = await planRepair(expected.path, snap.data());
-          if (JSON.stringify(fresh) !== JSON.stringify(expected))
+          if (!sameRepairValue(fresh, expected))
             throw Error('Records changed. Preview again before applying.');
         }
         if (!isDevAdminUnlocked()) throw Error('Dev Admin is locked.');
         for (const p of plans) tx.update(doc(db, p.path), { ...p.fields, updatedAt: serverTimestamp() });
       });
+      setStatus('Checking saved fields in Firebase…');
+      const verified = await Promise.all(
+        plans.map(async (plan) => {
+          const saved = await getDocFromServer(doc(db, plan.path));
+          return repairSaved(plan, saved.data());
+        }),
+      ).catch(() => {
+        throw Error('Write completed, but Firebase could not be read back. Preview again to check.');
+      });
+      const count = verified.filter(Boolean).length;
+      if (count !== plans.length)
+        throw Error(`Verified ${count} of ${plans.length} records. Preview again to check remaining repairs.`);
       setDone(true);
       setPlans([]);
-      setStatus('Firebase updated. Reload to use the repaired questions.');
+      setStatus(`Firebase updated. Verified all ${count} records. Reload to use the repaired questions.`);
       try {
         await refreshCache(plans);
       } catch {
