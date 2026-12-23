@@ -179,6 +179,7 @@ export default function App() {
   const [lastModelUsed, setLastModelUsed] = useState<string | null>(null);
   const [timedTypes, setTimedTypes] = useState<TaskTypeId[]>([]);
   const timed = timedTypes.length > 0;
+  const [focusType, setFocusType] = useState<TaskTypeId | ''>('');
   const [minutes, setMinutes] = useState(60);
   const [isMockTest, setIsMockTest] = useState(false);
   const [reportedQuestionId, setReportedQuestionId] = useState<string | null>(null);
@@ -533,6 +534,8 @@ export default function App() {
     () => TASK_DEFINITIONS.filter((t) => t.section === activeSection).map((t) => t.id),
     [activeSection]
   );
+  const timedFocus = focusType && sectionTasks.includes(focusType) ? focusType : '';
+  useEffect(() => setFocusType(''), [activeSection]);
   const totalInSection = sectionTasks.length;
 
   const getPrefetchCount = React.useCallback(
@@ -2203,11 +2206,19 @@ export default function App() {
                       {[10, 20, 30, 45, 60, 90, 120].map(m => <option key={m} value={m}>{m} min</option>)}
                     </select>
                   </label>
+                  <label className="font-semibold text-sm">Focus
+                    <select className="ml-3 rounded-lg border bg-white p-2" value={timedFocus}
+                      onChange={e => setFocusType(e.target.value as TaskTypeId | '')}>
+                      <option value="">Whole section</option>
+                      {TASK_DEFINITIONS.filter(t => t.section === activeSection).map(t =>
+                        <option key={t.id} value={t.id}>{t.shortName} only</option>)}
+                    </select>
+                  </label>
                   <button className="bg-teal-800 text-white px-4 py-2 rounded-lg font-semibold cursor-pointer hover:bg-teal-900"
-                    onClick={() => setTimedTypes([currentTaskType, ...sectionTasks.filter(t => t !== currentTaskType)])}>
+                    onClick={() => setTimedTypes(timedFocus ? [timedFocus] : [currentTaskType, ...sectionTasks.filter(t => t !== currentTaskType)])}>
                     Start timed mode
                   </button>
-                  <span className="text-sm text-teal-950">Unseen sets across all topics and levels. Starts with this format. Submit before time runs out.</span>
+                  <span className="text-sm text-teal-950">Unseen sets across all topics and levels. {timedFocus ? 'Only the chosen format will appear.' : 'Starts with the current format.'} Submit before time runs out.</span>
                 </div>
               )}
               <div className="flex items-center justify-between gap-4 flex-wrap">
