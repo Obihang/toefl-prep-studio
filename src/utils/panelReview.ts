@@ -29,14 +29,14 @@ function safeFailure(e: unknown) {
   if (code === 408 || code === 504) return 'request timed out';
   return Number.isInteger(code) && code >= 400 && code <= 599 ? 'HTTP ' + code : 'unavailable';
 }
-export function makePanelReview(local: typeof askLocal, direct: typeof reviewTask) {
+export function makePanelReview(local: typeof askLocal) {
   return async (
     type: string,
     content: any,
     config: LocalConfig | null,
     multi: boolean,
   ): Promise<ReviewResult> => {
-    if (!config) return direct(type, content);
+    if (!config) throw new ReviewUnavailable('Connect FreeLLMAPI to audit questions.');
     const failures: string[] = [];
     const votes: Vote[] = [];
     async function query(slot: number): Promise<Vote | null> {
@@ -57,19 +57,8 @@ export function makePanelReview(local: typeof askLocal, direct: typeof reviewTas
         return null;
       }
     }
-    let first = await query(0);
-    if (!first) {
-      try {
-        const result = await direct(type, content);
-        first = { result, model: identity(result.modelUsed) };
-      } catch (e) {
-        throw new ReviewUnavailable(
-          failures.join(' ') +
-            ' ' +
-            (e instanceof ReviewUnavailable ? e.message : 'Direct review unavailable.'),
-        );
-      }
-    }
+    const first = await query(0);
+    if (!first) throw new ReviewUnavailable(failures.join(' '));
     if (!multi || first.result.status === 'pass' || !first.result.providerUsed) return first.result;
     votes.push(first);
     const initialFailures = failures.length;
@@ -94,4 +83,4 @@ export function makePanelReview(local: typeof askLocal, direct: typeof reviewTas
     };
   };
 }
-export const panelReview = makePanelReview(askLocal, reviewTask);
+export const panelReview = makePanelReview(askLocal);

@@ -24,7 +24,6 @@ async function run() {
                 },
         };
       },
-      async () => ({ providerUsed: 'Direct', modelUsed: 'remote', status: 'pass', reason: 'ok' }),
     );
     const result = await review('listening-choose-response', task, c, multi);
     return [result.status, visited.length];
@@ -34,7 +33,8 @@ async function run() {
   assert.deepEqual(await check([1, 2, 0]), ['review', 3]);
   assert.deepEqual(await check([1, 1, 1], ['foo/a', 'a:free', 'a']), ['review', 3]);
   assert.deepEqual(await check([-1, 0, 0]), ['pass', 3]);
-  assert.deepEqual(await check([-2]), ['pass', 1]);
+  await assert.rejects(check([-2]), ReviewUnavailable);
+  await assert.rejects(makePanelReview(async () => { throw Error(); })('listening-choose-response', task, null, false), /Connect FreeLLMAPI/);
   assert.deepEqual(await check([1], c.models, false), ['repair', 1]);
   await assert.rejects(
     check([1, -2, -2]),

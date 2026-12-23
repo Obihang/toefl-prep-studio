@@ -29,13 +29,13 @@ export function LocalReviewSettings({ config, onChange, disabled }: Props) {
   return (
     <details className="border rounded-lg p-3">
       <summary className="cursor-pointer font-semibold">
-        FreeLLMAPI · {config ? 'Connected for this tab' : 'Optional local router'}
+        FreeLLMAPI · {config ? 'Connected for this tab' : 'Required for audits'}
       </summary>
       <fieldset className="space-y-2 mt-2" disabled={disabled || loading}>
         <p>
           Start the local bridge on this computer and allow local network access. Your unified key stays in
-          page memory until disconnect or reload. If the first local review fails, Studio tries your existing
-          providers.
+          page memory until disconnect or reload. Failed reviews retry or defer through FreeLLMAPI only.
+          Audits never fall back to your Studio practice keys.
         </p>
         {config ? (
           <>

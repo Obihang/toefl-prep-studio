@@ -176,6 +176,7 @@ export function QuestionAudit() {
   }
 
   async function run(single = false) {
+    if (!config) return;
     stop.current = false;
     setBusy('scan');
     let checkedBy = '';
@@ -223,8 +224,8 @@ export function QuestionAudit() {
     <section className="rounded-xl border border-teal-200 p-4 space-y-3 text-slate-800 text-sm">
       <h3 className="font-bold">AI Audit &amp; Repair</h3>
       <p>
-        Load active Firebase tasks, then start an automatic scan. The configured AI providers receive question
-        content and may charge for requests. AI can make mistakes. Each correction needs your approval.
+        Connect FreeLLMAPI to scan Firebase tasks. Only your local router receives question
+        content from Studio for this audit. It may forward requests to paid providers. AI can make mistakes. Each correction needs your approval.
       </p>
       <p className="text-xs">
         Keep this tab open while scanning. This browser saves one audit after each task. Restore checks
@@ -328,7 +329,7 @@ export function QuestionAudit() {
           </button>
         ) : (
           cursor < total && (
-            <button type="button" className={primary} disabled={!!busy} onClick={() => run()}>
+            <button type="button" className={primary} disabled={!!busy || !config} onClick={() => run()}>
               {cursor === queue.length
                 ? 'Retry deferred'
                 : status.startsWith('Paused at task')
@@ -341,7 +342,7 @@ export function QuestionAudit() {
           )
         )}
         {busy !== 'scan' && cursor < total && (
-          <button type="button" className={button} disabled={!!busy} onClick={() => run(true)}>
+          <button type="button" className={button} disabled={!!busy || !config} onClick={() => run(true)}>
             Check one task
           </button>
         )}
