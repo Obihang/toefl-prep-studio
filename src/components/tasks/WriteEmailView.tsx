@@ -275,6 +275,7 @@ export const WriteEmailView: React.FC<Props> = ({
       const band6 = evalData.bandScore6 ?? (scaled >= 29 ? 6.0 : scaled >= 26 ? 5.5 : scaled >= 23 ? 5.0 : scaled >= 20 ? 4.5 : scaled >= 17 ? 4.0 : 3.5);
 
       savePracticeRecord({
+        reviewContext: [task.situation, ...(task.goals || [])].join('\n'),
         taskType: 'write-email',
         taskTitle: task.title,
         section: 'Writing',

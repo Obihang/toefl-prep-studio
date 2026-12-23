@@ -1,3 +1,4 @@
+import { choiceDetail } from '../../utils/dailyProgress';
 import { parseDialogueLine } from '../../utils/voices';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { ListeningTask } from '../../data/curatedQuestions';
@@ -695,6 +696,8 @@ export const ListeningDialogueView: React.FC<Props> = ({
     });
 
     savePracticeRecord({
+      reviewContext: scriptText,
+      answers: task.questions.map((q, i) => choiceDetail(q, selectedAnswers[i])),
       taskType: 'listening-dialogue',
       taskTitle: task.title,
       section: 'Listening',

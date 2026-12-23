@@ -258,6 +258,7 @@ export const AcademicDiscussionView: React.FC<Props> = ({
       const band6 = evalData.bandScore6 ?? (scaled >= 29 ? 6.0 : scaled >= 26 ? 5.5 : scaled >= 23 ? 5.0 : scaled >= 20 ? 4.5 : scaled >= 17 ? 4.0 : 3.5);
 
       savePracticeRecord({
+        reviewContext: [task.professorPrompt, task.s1?.text, task.s2?.text].join('\n'),
         taskType: 'academic-discussion',
         taskTitle: task.title,
         section: 'Writing',

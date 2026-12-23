@@ -1,3 +1,4 @@
+import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useCallback } from 'react';
 import { ReadingPassageTask } from '../../data/curatedQuestions';
 import { CheckCircle2, RotateCcw, ArrowRight, HelpCircle, Highlighter, AlertCircle, Target, Keyboard } from 'lucide-react';
@@ -83,6 +84,8 @@ export const ReadingPassageView: React.FC<Props> = ({
     });
 
     savePracticeRecord({
+      reviewContext: task.passage,
+      answers: task.questions.map((q, i) => choiceDetail(q, selectedAnswers[i])),
       taskType: 'reading-passage',
       taskTitle: task.title,
       section: 'Reading',

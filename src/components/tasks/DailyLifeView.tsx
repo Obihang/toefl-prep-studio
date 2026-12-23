@@ -1,3 +1,4 @@
+import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   CheckCircle2,
@@ -120,6 +121,8 @@ export const DailyLifeView: React.FC<Props> = ({
     });
 
     savePracticeRecord({
+      reviewContext: textContent,
+      answers: task.questions.map((q, i) => choiceDetail(q, selectedAnswers[i])),
       taskType: 'daily-life',
       taskTitle: task.title,
       section: 'Reading',

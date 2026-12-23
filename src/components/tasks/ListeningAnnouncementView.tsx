@@ -1,3 +1,4 @@
+import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Play,
@@ -279,6 +280,8 @@ export const ListeningAnnouncementView: React.FC<Props> = ({
     });
 
     savePracticeRecord({
+      reviewContext: scriptText,
+      answers: task.questions.map((q, i) => choiceDetail(q, selectedAnswers[i])),
       taskType: 'listening-announcement',
       taskTitle: task.title,
       section: 'Listening',

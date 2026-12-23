@@ -279,6 +279,11 @@ export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplet
       );
       const scaledScore = convertToScaledScore(totalCorrect, normalizedItems.length);
       savePracticeRecord({
+        answers: normalizedItems.map((entry, i) => ({
+          prompt: entry.context, response: reconstructUserSentence(entry, states[i]),
+          expected: entry.targetSentence, correct: i === itemIdx ? isMatch : states[i].isCorrect === true,
+          explanation: entry.grammarRule,
+        })),
         taskType: 'build-sentence',
         taskTitle: task.title,
         section: 'Writing',

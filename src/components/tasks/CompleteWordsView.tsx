@@ -167,6 +167,11 @@ export const CompleteWordsView: React.FC<Props> = ({ task, onNextTask, onComplet
     // Save record
     const scaledScore = convertToScaledScore(correctCount, blanks.length);
     savePracticeRecord({
+      reviewContext: normalizeCompleteWordsTask(task).text,
+      answers: evaluated.map(b => ({
+        prompt: b.prefix + '___', response: b.userValue ? b.prefix + b.userValue : '',
+        expected: b.prefix + b.solution, correct: b.isCorrect,
+      })),
       taskType: 'complete-words',
       taskTitle: task.title,
       section: 'Reading',

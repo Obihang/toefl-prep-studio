@@ -1,3 +1,4 @@
+import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Play,
@@ -362,6 +363,10 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
     const scaledScore = convertToScaledScore(correctTotal, totalItems);
 
     savePracticeRecord({
+      answers: items.map((it, i) => choiceDetail(
+        { ...it, answer: typeof it.answer === 'number' ? it.answer : Number(it.correctAnswer ?? 0) },
+        selectedAnswers[i], it.audioPrompt || it.promptAudioScript || it.script || it.spokenPrompt || it.prompt || ''
+      )),
       taskType: 'listening-choose-response',
       taskTitle: task.title,
       section: 'Listening',

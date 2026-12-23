@@ -1,3 +1,4 @@
+import { DailyProgress } from './history/DailyProgress';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
@@ -336,6 +337,7 @@ export const ScoreHistoryModal: React.FC<Props> = ({ isOpen, onClose, onResetPro
           </div>
         )}
 
+        <DailyProgress history={history} exams={examHistory} />
         {historyTab === 'section_practice' ? (
           <>
             {/* Official ETS MyBest® Section Scores Card */}

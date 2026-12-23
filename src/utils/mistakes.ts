@@ -133,6 +133,11 @@ export async function saveMistake(
   }
 }
 
+export function localNotebook() {
+  const user = auth.currentUser?.uid || 'local';
+  return loadLocalMistakesRaw().filter(m => m.userId === user);
+}
+
 export async function getMistakes(): Promise<Mistake[]> {
   const localMistakes = loadLocalMistakesRaw();
   const mergedMap = new Map<string, Mistake>();
