@@ -180,10 +180,10 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
       readingModule2Hard: {
         completeWords: {
           id: 'mock1_cw_m2h',
-          title: 'Quantum Key Distribution and Photonic Cryptography',
+          title: 'How Optical Fibers Transmit Information',
           level: 'advanced',
           topic: 'science-tech',
-          text: 'Classical encryption algorithms rely on the computational difficulty of factoring large prime integers, a vulnerability threatened by fault-tolerant quantum computers. Quantum ke[y] distribution circum[vents] this math[ematical] risk b[y] encoding cryptog[raphic] binary bi[ts] into polar[ized] single pho[tons] transmitted acr[oss] fiber-optic cab[les]. Because measuring a quantum state irreversibly disturbs its superposition according to the Heisenberg uncertainty principle, any eavesdropper attempting to intercept the photonic stream immediately introduces detectable bit-error anomalies.',
+          text: 'Optical fibers carry information over long distances as pulses of light. Each fi[ber] contains a narrow co[re] surrounded b[y] a la[yer] of gl[ass] with a slightly lo[wer] refractive in[dex]. This diff[erence] helps ke[ep] the li[ght] inside the core as it travels. At the receiving end, a detector converts the pulses into electrical signals that a computer can interpret.',
           totalBlanks: 10,
         },
         dailyLife: {
@@ -334,7 +334,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           title: 'The Evolution of Nineteenth-Century Glass Conservatories',
           level: 'intermediate',
           topic: 'arts-humanities',
-          passage: `Before the nineteenth century, European botanical collections housed tender tropical plants inside "orangeries"—thick-walled masonry buildings with tall vertical windows on the southern facade and solid insulated roofs. While stove-heated orangeries prevented citrus trees from freezing during winter, their dark interiors deprived equatorial orchids, palms, and ferns of overhead sunlight.\n\nTwo industrial breakthroughs transformed conservatory architecture in the 1830s and 1840s: the invention of the wrought-iron sash bar byhorticultural designer Joseph Paxton and the repeal of Britain's heavy excise tax on sheet glass in 1845. Wrought-iron ribs could span wide, curved vaults without bulky stone pillars, while ridge-and-furrow glass roofs angled panes to capture low morning and afternoon sunbeams while reflecting scorching midday glare. Heated by networks of cast-iron hot-water pipes beneath grated walkways, monumental glasshouses such as the Palm House at Kew Gardens enabled botanists to cultivate living rainforest canopies in northern latitudes and inspired the prefabricated iron-and-glass Crystal Palace of 1851.`,
+          passage: `Before the nineteenth century, European botanical collections housed tender tropical plants inside "orangeries"—thick-walled masonry buildings with tall vertical windows on the southern facade and solid insulated roofs. While stove-heated orangeries prevented citrus trees from freezing during winter, their dark interiors deprived equatorial orchids, palms, and ferns of overhead sunlight.\n\nTwo industrial breakthroughs transformed conservatory architecture in the 1830s and 1840s: the invention of the wrought-iron sash bar by horticultural designer Joseph Paxton and the repeal of Britain's heavy excise tax on sheet glass in 1845. Wrought-iron ribs could span wide, curved vaults without bulky stone pillars, while ridge-and-furrow glass roofs angled panes to capture low morning and afternoon sunbeams while reflecting scorching midday glare. Heated by networks of cast-iron hot-water pipes beneath grated walkways, monumental glasshouses such as the Palm House at Kew Gardens enabled botanists to cultivate living rainforest canopies in northern latitudes and inspired the prefabricated iron-and-glass Crystal Palace of 1851.`,
           questions: [
             {
               q: 'What was the main limitation of pre-nineteenth-century masonry orangeries?',
@@ -608,7 +608,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           context: 'A senior geology student meets with her paleobotany professor to discuss anomalous laboratory data.',
           speakers: { A: 'Student (claire)', B: 'Professor (Dr. Thorne)' },
           speakerGenders: { A: 'female', B: 'male' },
-          script: `Student (Claire): Professor Thorne, I finished counting the stomatal pores on the Triassic Ginkgo leaf cuticles under the epifluorescence microscope, and my calculated paleo-CO2 estimates are puzzling. Specimens from the exact same rock stratum are giving wildly different stomatal densities.\nProfessor (Dr. Thorne): Did you calculate raw stomatal density per square millimeter, Claire, or did you normalize it using the Stomatal Index—the ratio of stomata to total epidermal cells?\nStudent (Claire): Oh... I recorded raw density per square millimeter. Why would that skew leaves from the same geological layer?\nProfessor (Dr. Thorne): Because epidermal cell expansion is heavily influenced by local micro-environmental factors like water stress and canopy shading! A "sun leaf" growing at the top of a Ginkgo crown experiences higher transpiration and smaller epidermal cells than a "shade leaf" on a lower branch, inflating raw stomatal counts per millimeter even though both leaves grew in the exact same atmospheric CO2 concentration.\nStudent (Claire): That makes so much sense! If I recalculate using the Stomatal Index—dividing stomatal count by the sum of stomata plus pavement epidermal cells—will that cancel out the cell-size expansion effect?\nProfessor (Dr. Thorne): Precisely. Once you normalize for epidermal cell density, the variance between sun and shade morphotypes drops by over seventy percent.`,
+          script: `Student (Claire): Professor Thorne, I finished counting the stomatal pores on the Triassic Ginkgo leaf cuticles under the epifluorescence microscope, and my calculated paleo-CO2 estimates are puzzling. Specimens from the exact same rock stratum are giving wildly different stomatal densities.\nProfessor (Dr. Thorne): Did you calculate raw stomatal density per square millimeter, Claire, or did you normalize it using the Stomatal Index—the ratio of stomata to total epidermal cells?\nStudent (Claire): Oh... I recorded raw density per square millimeter. Why would that skew leaves from the same geological layer?\nProfessor (Dr. Thorne): Because epidermal cell expansion is heavily influenced by local micro-environmental factors like water stress and canopy shading! A "sun leaf" growing at the top of a Ginkgo crown experiences higher transpiration and smaller epidermal cells than a "shade leaf" on a lower branch, inflating raw stomatal counts per square millimeter even though both leaves grew in the exact same atmospheric CO2 concentration.\nStudent (Claire): That makes so much sense! If I recalculate using the Stomatal Index—dividing stomatal count by the sum of stomata plus pavement epidermal cells—will that cancel out the cell-size expansion effect?\nProfessor (Dr. Thorne): Precisely. Once you normalize for epidermal cell density, the variance between sun and shade morphotypes drops by over seventy percent.`,
           questions: [
             {
               q: 'Why were the student’s initial paleo-CO2 estimates inconsistent across fossil leaves from the same rock layer?',
@@ -1014,7 +1014,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           title: 'Subterranean Mycorrhizal Fungal Networks in Forests',
           level: 'intermediate',
           topic: 'environment',
-          text: 'Beneath the litter of temperate woodland floors lies an intricate symbiotic web connecting tree roots with microscopic fungal filaments. Through th[is] extensive mycor[rhizal] network, towe[ring] canopy tr[ees] regularly tran[sfer] surplus photosy[nthetic] carbon sug[ars] directly t[o] shaded sapl[ings] growing be[low]. In exchange, the fungi foraging through mineral soil deliver essential phosphorus and nitrogen compounds directly into the host trees’ vascular root systems.',
+          text: 'Beneath the forest floor, fine fungal threads grow around or inside tree roots. These thr[eads] extend we[ll] beyond t[he] roots, all[owing] the fun[gi] to ab[sorb] water a[nd] minerals fr[om] a la[rger] volume o[f] soil. The fungi supply some of these resources to their host trees. In return, the trees provide the fungi with carbon compounds produced during photosynthesis.',
           totalBlanks: 10,
         },
         dailyLife: {
@@ -1125,7 +1125,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           title: 'Epigenetic Methylation and Phenotypic Plasticity',
           level: 'advanced',
           topic: 'science-tech',
-          text: 'While an organism’s underlying DNA nucleotide sequence remains static throughout its lifespan, environmental stressors can profoundly alter gene expression via epigenetic modifications. When met[hyl] chemical gro[ups] attach t[o] cytosine ba[ses] along act[ive] promoter reg[ions], transcription fac[tors] are physi[cally] blocked fr[om] cellular bin[ding], effectively silencing the associated gene. Remarkably, certain stress-induced methylation marks can persist across meiotic cell division, priming offspring for harsh ecological conditions.',
+          text: 'Cells can regulate gene activity without changing the underlying sequence of DNA. One mec[hanism] involves t[he] addition o[f] small chem[ical] groups t[o] specific si[tes] along t[he] DNA mol[ecule]. These modifi[cations] can inf[luence] how readily a gene is transcribed. For example, methylation of a promoter region can reduce the expression of the associated gene. The effect depends on the location of the modification and the type of cell involved.',
           totalBlanks: 10,
         },
         dailyLife: {
@@ -1236,7 +1236,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           title: 'Community Seed Libraries and Heirloom Crop Diversity',
           level: 'intermediate',
           topic: 'environment',
-          text: 'Across North America, public libraries and university agriculture extensions have launched community seed-lending programs to preserve regional crop biodiversity. Amateur gard[eners] freely bor[row] curated pac[kets] of open-pol[linated] heirloom vege[table] seeds du[ring] early spr[ing] and care[fully] cultivate th[em] in back[yard] garden plots. At harvest time, participants allow a few healthy plants to mature fully and return dried seeds to the library catalog for the following season.',
+          text: 'Across North America, public libraries and university extension offices have launched community seed-lending programs to preserve regional crop biodiversity. Amateur gard[eners] freely bor[row] curated pac[kets] of open-pol[linated] heirloom vege[table] seeds du[ring] early spr[ing] and care[fully] cultivate th[em] in back[yard] garden plots. At harvest time, participants allow a few healthy plants to mature fully and return dried seeds to the library for the following season.',
           totalBlanks: 10,
         },
         dailyLife: {
@@ -1276,19 +1276,19 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           title: 'Standardized Time Zones and Nineteenth-Century Railways',
           level: 'intermediate',
           topic: 'social-sciences',
-          passage: `Throughout most of human history, every town set its public clocks by local solar noon—the moment when the sun reached its highest point in the sky directly overhead. Because Earth rotates fifteen degrees of longitude every hour, local solar time in Boston was roughly twelve minutes ahead of New York City, which in turn was twelve minutes ahead of Washington, D.C. When travelers moved at the pace of horse-drawn stagecoaches or canal barges, these minor discrepancies caused no practical inconvenience.\n\nThe rapid expansion of steam railways and telegraph networks in the mid-nineteenth century, however, turned local solar time into a logistical nightmare. By the 1870s, North American railroads operated across more than three hundred distinct local times, leading to missed train connections and dangerous head-on collisions on single-track lines. In November 1883—remembered as the "Day of Two Noons"—American and Canadian railway companies coordinated with astronomical observatories to divide the continent into four standardized hourly time zones (Eastern, Central, Mountain, and Pacific), laying the foundation for the global system of twenty-four time zones adopted at the 1884 International Meridian Conference.`,
+          passage: `Throughout most of human history, every town set its public clocks by local solar noon—the moment when the sun reached its highest point in the sky. Because Earth rotates fifteen degrees of longitude every hour, local solar time in Boston was roughly twelve minutes ahead of New York City, which in turn was twelve minutes ahead of Washington, D.C. When travelers moved at the pace of horse-drawn stagecoaches or canal barges, these minor discrepancies caused no practical inconvenience.\n\nThe rapid expansion of steam railways and telegraph networks in the mid-nineteenth century, however, turned local solar time into a logistical nightmare. By the 1870s, North American railroads operated across more than three hundred distinct local times, leading to missed train connections and dangerous head-on collisions on single-track lines. In November 1883—remembered as the "Day of Two Noons"—American and Canadian railway companies coordinated with astronomical observatories to divide the continent into four standardized hourly time zones (Eastern, Central, Mountain, and Pacific). In towns where clocks were set back shortly after local noon, the hands reached twelve again a few minutes later.`,
           questions: [
             {
               q: 'How did towns set their public clocks before the mid-nineteenth century?',
               options: [
                 'By listening to radio signals from London',
-                'By observing local solar noon when the sun reached its highest point overhead',
+                'By observing local solar noon when the sun reached its highest point in the sky',
                 'By matching the schedule of the nearest steamship port',
                 'By resetting their clocks once every month',
               ],
               answer: 1,
               questionType: 'Factual Detail',
-              why: 'Paragraph 1 states that every town set its public clocks by local solar noon—when the sun reached its highest point overhead.',
+              why: 'Paragraph 1 states that every town set its public clocks by local solar noon—when the sun reached its highest point in the sky.',
             },
             {
               q: 'Why did local solar time become a serious problem in the 1870s?',
@@ -1312,7 +1312,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
               ],
               answer: 1,
               questionType: 'Inference',
-              why: 'Transitioning from local solar time to the four standardized railway time zones meant clocks were reset at midday.',
+              why: 'In towns that set their clocks back just after local noon, the clocks reached noon a second time.',
             },
             {
               q: 'The word "discrepancies" in paragraph 1 is closest in meaning to',
@@ -1493,7 +1493,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
               speakerName: 'Biochemistry Doctoral Candidate',
               speakerGender: 'female',
               options: [
-                'The ice layer was too thick andcrystalline rather than vitreous.',
+                'The ice layer was too thick and crystalline rather than vitreous.',
                 'Yes, the liquid nitrogen tank was refilled this morning.',
                 'The biology colloquium meets in Hall B.',
                 'I submitted the travel reimbursement form yesterday.',
@@ -1629,7 +1629,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           topic: 'campus-life',
           items: [
             {
-              audioPrompt: 'Do I need to bring my own climbing harness to the indoor bouldering wall at the rec center?',
+              audioPrompt: 'Do I need to bring my own climbing harness to the indoor climbing wall at the rec center?',
               speakerName: 'Undergraduate Student',
               speakerGender: 'male',
               options: [

@@ -221,9 +221,7 @@ export async function reviewTask(taskType: string, t: any, reviewer?: Reviewer):
   const key = response ? 'items' : 'questions';
   const single = response && !Array.isArray(t.items);
   const rows = single ? [t] : list(t[key]);
-  const source = response
-    ? ''
-    : str(t.script || t.announcement || t.lecture || t.contentText || t.notice || t.passage || t.text);
+  const passage = str(t.script || t.announcement || t.lecture || t.contentText || t.notice || t.passage || t.text);
   const questions = rows.map((q, index) => ({
     index,
     prompt: response
@@ -233,7 +231,7 @@ export async function reviewTask(taskType: string, t: any, reviewer?: Reviewer):
     options: list(q?.options).map(str),
   }));
   if (
-    (!response && !source) ||
+    (!response && !passage) ||
     !questions.length ||
     questions.some(
       (q) =>
@@ -244,6 +242,7 @@ export async function reviewTask(taskType: string, t: any, reviewer?: Reviewer):
     )
   )
     return manual('Missing source, prompt or distinct options.');
+  const source = response ? questions.map((q) => q.prompt).join('\n') : passage;
   return ask({ kind, mode: 'choices', source, questions }, (result) => {
     if (issue(result)) return manual(issue(result));
     if (list(result.answers).length !== rows.length) invalid();

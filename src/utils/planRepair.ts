@@ -1,10 +1,11 @@
 import { normalizeCompleteWordsTask, validateNormalizedTask } from './taskNormalizer';
 import { repairSentence } from './questionRepairs';
+import { addMockCorrections, mockPaths } from './mockCorrections';
 import reviewed from './reviewedRepairs.json';
 
 export type Change = { label: string; before: string; after: string };
 export type Plan = { path: string; changes: Change[]; fields: Record<string, any> };
-export const repairPaths = Object.keys(reviewed);
+export const repairPaths = [...new Set([...Object.keys(reviewed), ...mockPaths])];
 export async function digest(value: string) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, '0')).join('');
@@ -37,10 +38,13 @@ export async function planRepair(path: string, row: any): Promise<Plan> {
   const changes: Change[] = [];
   const plan = { path, fields, changes };
   const approved = (reviewed as Record<string, Record<string, string[]>>)[path];
-  if (!approved || !row || row.deleted || row.isManualDevEdit || row.isEdited) return plan;
+  if (!row || row.deleted || row.isManualDevEdit || row.isEdited) return plan;
+  await addMockCorrections(plan, row, digest);
+  if (!approved) return plan;
   const mock = path.startsWith('mock_exam_sets/');
   for (const [stage, hashes] of Object.entries(approved)) {
     const module = row.modules?.[stage];
+    if (module?.isEdited || module?.isManualDevEdit) continue;
     const writing = stage === 'writing';
     const task = writing
       ? module?.buildSentence?.items?.[1]
@@ -52,7 +56,7 @@ export async function planRepair(path: string, row: any): Promise<Plan> {
     if (writing) {
       const fixed = repairSentence(task);
       if (fixed === task) continue;
-      const items = [...module.buildSentence.items];
+      const items = [...(fields['modules.writing.buildSentence.items'] ?? module.buildSentence.items)];
       items[1] = fixed;
       fields['modules.writing.buildSentence.items'] = items;
       const assemble = (i: any) =>
