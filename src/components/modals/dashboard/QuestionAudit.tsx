@@ -13,6 +13,7 @@ import { panelReview } from '../../../utils/panelReview';
 import { loadLocalConfig, type LocalConfig } from '../../../utils/localReview';
 import { LocalReviewSettings } from './LocalReviewSettings';
 import { runAudit } from '../../../utils/auditRunner';
+import { downloadAudit } from '../../../utils/auditReport';
 import {
   loadCheckpoint,
   saveCheckpoint,
@@ -121,6 +122,7 @@ export function QuestionAudit() {
   const [multi, setMulti] = useState(true);
   const { queue, cursor, findings, deferred } = cp;
   const total = queue.length + deferred.length;
+  const report = total ? cp : saved;
   function persist(next: Checkpoint) {
     if (!mounted.current) return;
     setCp(next);
@@ -244,6 +246,17 @@ export function QuestionAudit() {
         <p role="alert">
           Browser storage unavailable or full. Keep this tab open. Recent results are in memory only.
         </p>
+      )}
+      {report && (report.cursor > 0 || report.deferred.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={primary} onClick={() => downloadAudit(report, 'html')}>
+            Download review
+          </button>
+          <button type="button" className={button} onClick={() => downloadAudit(report, 'json')}>
+            Download JSON
+          </button>
+          <span className="text-xs">{report.cursor} checked · {report.findings.length} findings</span>
+        </div>
       )}
       {saved && (
         <div className="flex flex-wrap items-center gap-2">
