@@ -108,5 +108,49 @@
     "text": "Although plants lack a central nervous system, they possess internal biological clocks that synchronize metabolism with the solar cycle. These endog[enous] circadian rhy[thms] allow lea[ves] to antic[ipate] dawn b[y] activating photosy[nthetic] enzymes sho[rtly] before mor[ning] sunlight actu[ally] strikes t[he] canopy. Accurate internal timing also regulates floral scent emission to coincide with the peak foraging hours of native insect pollinators.",
     "passage": "Although plants lack a central nervous system, they possess internal biological clocks that synchronize metabolism with the solar cycle. These endog[enous] circadian rhy[thms] allow lea[ves] to antic[ipate] dawn b[y] activating photosy[nthetic] enzymes sho[rtly] before mor[ning] sunlight actu[ally] strikes t[he] canopy. Accurate internal timing also regulates floral scent emission to coincide with the peak foraging hours of native insect pollinators.",
     "totalBlanks": 10
+  },
+  {
+    "id": "mix-prints",
+    "title": "Art for a Wider Audience",
+    "topic": "arts-humanities",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "complete-words",
+    "text": "A single carved wooden block once allowed an artist to reach buyers in many different towns. Prin[ters] applied i[nk] to t[he] raised sur[face] and pre[ssed] a sh[eet] of pa[per] firmly aga[inst] it to pro[duce] an im[age]. They could then repeat the process dozens of times without having to carve the entire design again. By dividing the original cost across many copies, workshops could sell individual prints at relatively modest prices.",
+    "passage": "A single carved wooden block once allowed an artist to reach buyers in many different towns. Prin[ters] applied i[nk] to t[he] raised sur[face] and pre[ssed] a sh[eet] of pa[per] firmly aga[inst] it to pro[duce] an im[age]. They could then repeat the process dozens of times without having to carve the entire design again. By dividing the original cost across many copies, workshops could sell individual prints at relatively modest prices.",
+    "totalBlanks": 10
+  },
+  {
+    "id": "mix-rent",
+    "title": "Sharing a Storefront",
+    "topic": "business-economics",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "complete-words",
+    "text": "Opening a shop can be risky for craftspeople who have only a few regular customers. Sev[eral] local mak[ers] sometimes ag[ree] to re[nt] a sin[gle] space tog[ether] and div[ide] the mon[thly] cost amo[ng] all mem[bers] of the group. Each person takes a turn behind the counter and answers questions about the work on display. This arrangement gives visitors a broad selection of goods while leaving each maker enough time to create new products.",
+    "passage": "Opening a shop can be risky for craftspeople who have only a few regular customers. Sev[eral] local mak[ers] sometimes ag[ree] to re[nt] a sin[gle] space tog[ether] and div[ide] the mon[thly] cost amo[ng] all mem[bers] of the group. Each person takes a turn behind the counter and answers questions about the work on display. This arrangement gives visitors a broad selection of goods while leaving each maker enough time to create new products.",
+    "totalBlanks": 10
+  },
+  {
+    "id": "mix-diaries",
+    "title": "Everyday Life in Old Diaries",
+    "topic": "social-sciences",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "complete-words",
+    "text": "Personal diaries can give historians an unusually close view of daily life in a particular neighborhood. A wri[ter] may men[tion] the pr[ice] of br[ead] or des[cribe] a lo[ng] walk th[rough] the str[eets] after a hea[vy] winter sto[rm]. Yet an event that seemed ordinary to one resident might have been remarkable to another. Researchers therefore compare several accounts before drawing conclusions about the experiences of an entire community.",
+    "passage": "Personal diaries can give historians an unusually close view of daily life in a particular neighborhood. A wri[ter] may men[tion] the pr[ice] of br[ead] or des[cribe] a lo[ng] walk th[rough] the str[eets] after a hea[vy] winter sto[rm]. Yet an event that seemed ordinary to one resident might have been remarkable to another. Researchers therefore compare several accounts before drawing conclusions about the experiences of an entire community.",
+    "totalBlanks": 10
+  },
+  {
+    "id": "mix-mentors",
+    "title": "A Place to Ask Questions",
+    "topic": "campus-life",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "complete-words",
+    "text": "Many students arrive at college with questions they feel uncomfortable asking in a crowded lecture hall. Peer men[tors] often me[et] with sm[all] groups dur[ing] the fi[rst] few we[eks] of cla[sses] to sh[are] advice ab[out] campus serv[ices]. At one meeting, for example, a senior might show newcomers how to reserve a quiet room in the library. Such practical guidance can make unfamiliar routines much easier to manage.",
+    "passage": "Many students arrive at college with questions they feel uncomfortable asking in a crowded lecture hall. Peer men[tors] often me[et] with sm[all] groups dur[ing] the fi[rst] few we[eks] of cla[sses] to sh[are] advice ab[out] campus serv[ices]. At one meeting, for example, a senior might show newcomers how to reserve a quiet room in the library. Such practical guidance can make unfamiliar routines much easier to manage.",
+    "totalBlanks": 10
   }
 ]

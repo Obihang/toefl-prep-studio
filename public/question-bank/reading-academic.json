@@ -758,5 +758,155 @@
       }
     ],
     "altId": "rp-curated-10"
+  },
+  {
+    "id": "mix-theater",
+    "title": "The Economics of Empty Seats",
+    "topic": "business-economics",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "passage": "A theater ticket loses nearly all its value as soon as the curtain rises. Unlike a bookstore, which can leave an unsold novel on a shelf until the next day, a theater cannot carry an empty seat forward to a later performance. This difference creates an incentive to offer steep discounts just before a show begins. Even a modest payment can help cover expenses when the performance will take place anyway.\n\nYet a predictable discount can undermine advance sales. Suppose a theater routinely sells all remaining tickets for half price an hour before each performance. Regular visitors may begin to postpone their purchases, especially for weekday shows that rarely sell out. In that case, some discounted sales simply replace purchases that would have brought in twice as much money.\n\nOne response is to restrict the buyer's choice of seat. People purchasing in advance can select adjacent seats with an excellent view. Those waiting until the last hour must accept whatever location the theater assigns them. A group hoping to sit together thus has a reason to pay the regular price, while a visitor attending alone may welcome the bargain. The success of this arrangement depends partly on how much different customers value certainty.",
+    "questions": [
+      {
+        "q": "Why does the author mention a bookstore?",
+        "options": [
+          "To compare ticket and book prices",
+          "To illustrate a difference in how long goods retain value",
+          "To describe a source of theater income",
+          "To explain how theaters advertise"
+        ],
+        "answer": 1,
+        "correctAnswer": 1,
+        "why": "An unsold book can be sold later, whereas a seat for a past performance cannot.",
+        "questionType": "Rhetorical Purpose"
+      },
+      {
+        "q": "The word “undermine” is closest in meaning to",
+        "options": [
+          "record",
+          "predict",
+          "weaken",
+          "stabilize"
+        ],
+        "answer": 2,
+        "correctAnswer": 2,
+        "why": "Waiting for a discount can reduce advance purchases.",
+        "questionType": "Vocabulary"
+      },
+      {
+        "q": "When would customers be especially likely to wait for a discount?",
+        "options": [
+          "When a weekday show usually has seats left",
+          "When tickets sell out immediately",
+          "When discounts are unpredictable",
+          "When seats must be booked a week ahead"
+        ],
+        "answer": 0,
+        "correctAnswer": 0,
+        "why": "The second paragraph identifies weekday performances that rarely sell out.",
+        "questionType": "Factual Information"
+      },
+      {
+        "q": "Who would most likely benefit from buying early under the proposed arrangement?",
+        "options": [
+          "A visitor willing to sit anywhere",
+          "A student seeking the lowest price",
+          "A person arriving after the show begins",
+          "A family that wants adjacent seats"
+        ],
+        "answer": 3,
+        "correctAnswer": 3,
+        "why": "Only advance buyers can select seats together.",
+        "questionType": "Inference"
+      },
+      {
+        "q": "What is the main purpose of the passage?",
+        "options": [
+          "To explain the costs of staging a new production",
+          "To explore how theaters can fill seats while protecting advance sales",
+          "To argue that theaters should eliminate reserved seating",
+          "To compare weekday audiences with weekend audiences"
+        ],
+        "answer": 1,
+        "correctAnswer": 1,
+        "why": "The passage presents the incentive to discount, its drawback, and a way to manage it.",
+        "questionType": "Main Idea"
+      }
+    ]
+  },
+  {
+    "id": "mix-posters",
+    "title": "Reading a City Through Its Posters",
+    "topic": "arts-humanities",
+    "level": "advanced",
+    "difficulty": "advanced",
+    "passage": "A collection of posters advertising public events might seem to offer a straightforward record of a city's cultural life. Each sheet typically names a performer or organization, identifies a venue, and announces a date. Arranged in chronological order, such documents can suggest when a particular form of entertainment gained popularity. Yet the path from a city wall to an archive is highly selective.\n\nConsider a collector who admired elaborate lettering. She might have saved nearly every poster produced by a celebrated designer while ignoring plain notices printed by neighborhood associations. A researcher examining her collection decades later might mistakenly conclude that professional concerts vastly outnumbered community gatherings. Even the discovery of several identical posters would provide limited evidence of attendance. A promoter struggling to attract an audience might have commissioned an unusually large advertising campaign.\n\nTo address these limitations, historians can compare posters with records created for other purposes. A hall manager's ledger may indicate whether an advertised performance actually took place. Ticket receipts can reveal how many people paid to attend, although they may omit guests admitted without charge. When these sources disagree, the discrepancy itself can be revealing. A lavish poster paired with a nearly empty cash ledger, for instance, invites questions about the gap between a promoter's ambitions and the public's response.",
+    "questions": [
+      {
+        "q": "What information can the order of dated posters suggest?",
+        "options": [
+          "How much designers earned",
+          "When interest in an entertainment form grew",
+          "Who collected the most posters",
+          "What printing materials cost"
+        ],
+        "answer": 1,
+        "correctAnswer": 1,
+        "why": "Chronological order can suggest when a form of entertainment became popular.",
+        "questionType": "Factual Information"
+      },
+      {
+        "q": "Why does the author describe a collector interested in lettering?",
+        "options": [
+          "To recommend a design technique",
+          "To establish the value of rare posters",
+          "To explain why lettering styles changed",
+          "To show how personal taste can distort the surviving record"
+        ],
+        "answer": 3,
+        "correctAnswer": 3,
+        "why": "A preference for elaborate designs could leave community notices underrepresented.",
+        "questionType": "Rhetorical Purpose"
+      },
+      {
+        "q": "What can be inferred about a large advertising campaign?",
+        "options": [
+          "It may reflect concern about weak demand",
+          "It proves the event sold out",
+          "It indicates a free event",
+          "It guarantees extensive press coverage"
+        ],
+        "answer": 0,
+        "correctAnswer": 0,
+        "why": "A promoter may have printed extra posters because attracting an audience was difficult.",
+        "questionType": "Inference"
+      },
+      {
+        "q": "The word “discrepancy” is closest in meaning to",
+        "options": [
+          "expense",
+          "sequence",
+          "mismatch",
+          "prediction"
+        ],
+        "answer": 2,
+        "correctAnswer": 2,
+        "why": "The term describes disagreement among sources.",
+        "questionType": "Vocabulary"
+      },
+      {
+        "q": "Which limitation of ticket receipts does the author identify?",
+        "options": [
+          "They rarely identify the manager",
+          "They may exclude people who entered for free",
+          "They exaggerate the number of posters printed",
+          "They cannot record paid admissions"
+        ],
+        "answer": 1,
+        "correctAnswer": 1,
+        "why": "The last paragraph distinguishes paying visitors from guests admitted without charge.",
+        "questionType": "Factual Information"
+      }
+    ]
   }
 ]

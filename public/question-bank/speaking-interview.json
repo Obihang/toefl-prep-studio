@@ -677,5 +677,200 @@
         "responseTime": 45
       }
     ]
+  },
+  {
+    "id": "mix-music",
+    "title": "Live Music in Public Spaces",
+    "topic": "arts-humanities",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "speaking-interview",
+    "interviewerName": "Dr. Mira Shah",
+    "interviewerGender": "female",
+    "context": "Thanks for joining our study. Today I'd like to hear your thoughts about live music in public spaces.",
+    "questions": [
+      {
+        "id": "mix-music-q1",
+        "question": "Tell me about a time you heard someone perform music in a public place. What do you remember most?",
+        "sampleAnswer": "Last winter I heard a violinist playing outside a bus station. I was in a hurry, but I recognized a song my grandfather used to sing, so I stopped for a minute. What I remember most is that a woman standing beside me started humming the melody. We ended up talking about where we had first heard it. I had taken that bus for years without ever speaking to another passenger.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Describe a personal experience or preference",
+          "Add a specific detail and explain why it matters."
+        ]
+      },
+      {
+        "id": "mix-music-q2",
+        "question": "Would you rather attend a planned concert or come across a performance by chance? Why?",
+        "sampleAnswer": "I'd choose a planned concert because I like hearing how a musician puts a whole set together. Last month I went to a small jazz show with my sister. The band played a tune early in the evening and returned to it at the end, this time at twice the speed. Hearing both versions was the highlight for me. If I'd walked past halfway through, I would have missed that connection.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Give a concrete example",
+          "Add a specific detail and explain why it matters."
+        ]
+      },
+      {
+        "id": "mix-music-q3",
+        "question": "How might street performances affect people who work in nearby shops?",
+        "sampleAnswer": "I think the effects depend on the type of shop. My aunt runs a snack stand near a square, and she sells more tea when musicians draw a crowd. People often want something to drink while they listen. Across the street, though, there's a bookshop where customers like to sit and read. The owner sometimes closes the windows during performances because the sound carries indoors. The same crowd can help one business and disturb another.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Explain a wider effect",
+          "Add a specific detail and explain why it matters."
+        ]
+      },
+      {
+        "id": "mix-music-q4",
+        "question": "Should cities require musicians to reserve a time to perform in busy squares? Explain your view.",
+        "sampleAnswer": "I'd support reservations during busy hours if they were free and easy to make. At our weekend market, one popular band often takes the best corner for the entire afternoon. A young singer I know has stopped trying to play there because she never gets a turn. An hour per group would give newcomers a chance. I'd keep weekday mornings open, though, since there are usually plenty of empty spots then.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Take a position and consider a trade-off",
+          "Add a specific detail and explain why it matters."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "mix-work",
+    "title": "Part-Time Work During College",
+    "topic": "business-economics",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "speaking-interview",
+    "interviewerName": "Dr. Mira Shah",
+    "interviewerGender": "female",
+    "context": "Thanks for joining our study. Today I'd like to hear your thoughts about part-time work during college.",
+    "questions": [
+      {
+        "id": "mix-work-q1",
+        "question": "If you could choose a part-time job while studying, what kind of work would interest you?",
+        "sampleAnswer": "I'd like to work at the front desk of a small hotel. I spend most of my day reading or working alone, so I'd enjoy meeting different people. When my cousins visited last summer, I helped them plan a day around the city on a tight budget. I liked figuring out what they would enjoy and explaining how to get there. A hotel job would let me do that regularly and practice speaking English.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Describe a personal experience or preference",
+          "Add a specific detail and explain why it matters."
+        ]
+      },
+      {
+        "id": "mix-work-q2",
+        "question": "Imagine two job offers. One pays more and the other offers flexible hours. Which would you take?",
+        "sampleAnswer": "I'd take the flexible job as long as it covered my basic expenses. Last semester my group had to rehearse a presentation three times in one week. One teammate worked fixed shifts at a restaurant and missed two rehearsals. He knew the material well, but he had trouble coordinating his part with ours on the day. I'd be willing to earn a little less if I could move a shift when an important deadline came up.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Give a concrete example",
+          "Add a specific detail and explain why it matters."
+        ]
+      },
+      {
+        "id": "mix-work-q3",
+        "question": "What can employers gain from hiring students who have little professional experience?",
+        "sampleAnswer": "Students can notice things that experienced employees take for granted. When I volunteered at our college bookstore, several first-year students asked me where to find the books for a particular course. The shelves were labeled by department, but the reading lists only showed course codes. I suggested putting a list of codes near the entrance. The manager liked the idea because it saved staff from answering the same question throughout the day.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Explain a wider effect",
+          "Add a specific detail and explain why it matters."
+        ]
+      },
+      {
+        "id": "mix-work-q4",
+        "question": "Should universities limit the number of hours students can work on campus each week?",
+        "sampleAnswer": "I'd set a reasonable limit during the semester and allow exceptions during vacations. A friend of mine kept accepting extra shifts at the campus café because he felt guilty saying no to his supervisor. Eventually he started missing morning classes. A university rule would have given him a simple way to turn down those requests. During the summer, though, he could easily work longer hours and save money for the next term.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Take a position and consider a trade-off",
+          "Add a specific detail and explain why it matters."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "mix-memory",
+    "title": "Family Stories and Local History",
+    "topic": "social-sciences",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "speaking-interview",
+    "interviewerName": "Dr. Mira Shah",
+    "interviewerGender": "female",
+    "context": "Thanks for joining our study. Today I'd like to hear your thoughts about family stories and local history.",
+    "questions": [
+      {
+        "id": "mix-memory-q1",
+        "question": "What is one way you enjoy learning about the past, and why does it appeal to you?",
+        "sampleAnswer": "I like looking through old photographs with relatives. A picture gives me something specific to ask about, especially when I don't know much about the period. Once I noticed a row of bicycles outside my grandmother's school in a photograph. She explained that several girls shared each bicycle because their families couldn't afford separate ones. I learned more about her daily routine from that conversation than I had from years of asking general questions.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Describe a personal experience or preference",
+          "Add a specific detail and explain why it matters."
+        ]
+      },
+      {
+        "id": "mix-memory-q2",
+        "question": "If you were interviewing a longtime resident of your town, what change would you ask about?",
+        "sampleAnswer": "I'd ask about the first bus route through our neighborhood. My father says the town felt much smaller before people could travel easily, and I'd love to know what that meant in practice. For instance, did people start looking for work farther away once the bus arrived? I'd also ask the resident to describe a typical Saturday before and after the change. That might bring out details about shopping and visiting friends.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Give a concrete example",
+          "Add a specific detail and explain why it matters."
+        ]
+      },
+      {
+        "id": "mix-memory-q3",
+        "question": "How could schools benefit from inviting local residents to share memories with students?",
+        "sampleAnswer": "I think students would learn to ask better questions about evidence. In one history class, two guests described the same festival. One remembered it as a wonderful celebration, while the other recalled spending the whole day cleaning up after visitors. Our teacher asked us why their accounts differed. Once we learned about their roles, both stories made sense. That experience taught me to consider who is speaking whenever I read about an event.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Explain a wider effect",
+          "Add a specific detail and explain why it matters."
+        ]
+      },
+      {
+        "id": "mix-memory-q4",
+        "question": "Should a public archive keep conflicting accounts of the same event? Why or why not?",
+        "sampleAnswer": "I would keep both accounts and add a short note about what could be verified. At a reunion, two former teachers disagreed about why our school moved to a new building. One recalled overcrowding and the other remembered expensive repairs. A meeting record might establish the official reason, but the interviews would still show what mattered to each teacher. Keeping both would give future researchers a chance to explore that difference.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "prepTime": 0,
+        "responseTime": 45,
+        "suggestedPoints": [
+          "Take a position and consider a trade-off",
+          "Add a specific detail and explain why it matters."
+        ]
+      }
+    ]
   }
 ]

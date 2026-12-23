@@ -168,5 +168,39 @@
     ],
     "suggestedWordCount": "100-130 words",
     "modelResponse": "Dear Dr. Steinberg,\n\nI am writing to respectfully request a prerequisite waiver to enroll in your senior seminar, Cognitive Neuropsychology (PSYC 440), for the upcoming spring term. Although I have not taken PSYC 210 on campus due to a recurring departmental timetable conflict, I completed an intensive eight-week Neurobiology and Synaptic Physiology course at the Woods Hole Summer Institute this past July.\n\nDuring that program, I completed forty hours of hands-on fMRI imaging analysis and electrophysiology laboratory experiments, covering the foundational concepts required for your advanced seminar. I have attached the official summer syllabus, grade verification, and my academic transcript for your evaluation.\n\nI am eager to engage with the advanced neuroimaging literature in your course and would welcome the opportunity to discuss my preparation in office hours. Thank you very much for your time.\n\nSincerely,\nClaire Chen"
+  },
+  {
+    "id": "mix-archive",
+    "title": "Permission to Quote an Interview",
+    "topic": "social-sciences",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "write-email",
+    "recipient": "Ms. Bell",
+    "situation": "You interviewed Ms. Bell about the history of your neighborhood for a class assignment. The local library has now invited you to display part of the project. Your original agreement covered classroom use only. Write to Ms. Bell before preparing the display.",
+    "goals": [
+      "Describe the planned display and its audience.",
+      "Ask permission to include a specific part of the interview.",
+      "Offer a way to protect her privacy and explain what you will do if she declines."
+    ],
+    "suggestedWordCount": "90-120 words",
+    "modelResponse": "Dear Ms. Bell,\n\nOur library is hosting a display about neighborhood shops next month. Visitors will be able to read short accounts from longtime residents, and I would love to include your memories of the old bakery.\n\nWould you be comfortable letting me quote the two sentences about your first morning behind the counter? Our earlier agreement covered classroom use only, so I wanted to ask you first. I can leave your name off the display and send you a draft to review. If you prefer to keep the interview private, I will use a newspaper clipping instead.\n\nBest wishes,\nSam"
+  },
+  {
+    "id": "mix-budget",
+    "title": "Revising a Printing Order",
+    "topic": "business-economics",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "write-email",
+    "recipient": "Mr. Ali",
+    "situation": "You manage the student newspaper. A print shop has quoted $360 for 300 color copies of your next issue. Your budget is $280, and you need the papers before Friday’s club fair. Write to the shop manager, Mr. Ali.",
+    "goals": [
+      "Explain the problem with the current quote.",
+      "Request prices for two alternative printing options.",
+      "Ask about a pickup time and the deadline for sending the file."
+    ],
+    "suggestedWordCount": "90-120 words",
+    "modelResponse": "Dear Mr. Ali,\n\nThank you for sending the quote for our student newspaper. We have only $280 available for this issue, so the proposed price of $360 exceeds our budget.\n\nCould you tell me what it would cost to print all 300 copies in black and white? I would also appreciate a price for 200 copies in color. We hope to distribute the papers at the club fair on Friday morning. Could we collect them on Thursday afternoon? Please let me know when you would need the final file to meet that schedule.\n\nBest regards,\nMina"
   }
 ]

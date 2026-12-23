@@ -21,6 +21,7 @@ import {
   AcademicTopic,
 } from './constants/filters';
 import { hasAnyProviderKey, getScholarUsername } from './utils/apiKey';
+import { createTopicRotation, pickPracticeItem } from './utils/examTopics';
 import { normalizeTaskData } from './utils/taskNormalizer';
 import { runWithDynamicKeyPool, callBackendGenerate } from './services/geminiService';
 
@@ -168,6 +169,7 @@ export default function App() {
 
   const levelRef = React.useRef(level);
   levelRef.current = level;
+  const [nextAiTopic] = useState(createTopicRotation);
   const topicRef = React.useRef(topic);
   topicRef.current = topic;
   const [isGenerating, setIsGenerating] = useState(false);
@@ -409,7 +411,7 @@ export default function App() {
       const completedSet = new Set(getCompletedQuestionIds());
       const unsolved = bank.filter((q) => !isQuestionCompleted(q, completedSet));
       const poolToPick = unsolved.length > 0 ? unsolved : bank;
-      const chosen = poolToPick[Math.floor(Math.random() * poolToPick.length)];
+      const chosen = pickPracticeItem(poolToPick, practiceMode, topic);
       const chosenIdx = bank.findIndex(
         (q) =>
           (chosen?.id && q.id === chosen.id) ||
@@ -466,7 +468,7 @@ export default function App() {
             if (bank.length > 0) {
               const unsolved = bank.filter((q) => !isQuestionCompleted(q, completedSet));
               const poolToPick = unsolved.length > 0 ? unsolved : bank;
-              const chosen = poolToPick[Math.floor(Math.random() * poolToPick.length)];
+              const chosen = pickPracticeItem(poolToPick, practiceMode, topic);
               if (chosen) {
                 return {
                   ...prev,
@@ -745,7 +747,7 @@ export default function App() {
     setReportError(null);
 
     const concreteLevel = isValidLevel(level) ? level : 'intermediate';
-    const concreteTopic = isValidAcademicTopic(topic) ? topic : 'science-tech';
+    const queueTopic = practiceMode === 'exam' ? topic : isValidAcademicTopic(topic) ? topic : 'science-tech';
 
     // 0. Serve from prefetched queue if available!
     if (getPrefetchCount(type, practiceMode, prefetchedQueueRef.current) > 0) {
@@ -753,7 +755,7 @@ export default function App() {
         prefetchedQueueRef.current,
         type,
         concreteLevel,
-        concreteTopic,
+        queueTopic,
         practiceMode
       );
       if (readyTask) {
@@ -775,7 +777,7 @@ export default function App() {
           {
             taskType: type,
             level: concreteLevel,
-            topic: concreteTopic,
+            topic: readyTask.topic || queueTopic,
             content: readyTask,
             audioUrl: readyTask.audioUrl || null,
             audioClips: readyTask.audioClips || null,
@@ -804,7 +806,7 @@ export default function App() {
 
     // 1. If we have unpracticed questions in the local/synced filtered bank, pick one immediately
     if (unpracticedPool.length > 0) {
-      const chosen = unpracticedPool[Math.floor(Math.random() * unpracticedPool.length)];
+      const chosen = pickPracticeItem(unpracticedPool, practiceMode, topic, (activeTask as any)?.topic);
       setTierNotice(null);
       setCustomTasks((prev) => ({
         ...prev,
@@ -969,7 +971,6 @@ export default function App() {
       }
 
       const concreteLevel = isValidLevel(level) ? level : 'intermediate';
-      const concreteTopic = isValidAcademicTopic(topic) ? topic : 'science-tech';
       const targetMode = practiceMode;
 
       const countInQueue = (tId: string) => {
@@ -1016,6 +1017,7 @@ export default function App() {
       try {
         const fetchJobs = tasksToFetch.map((taskToFetch) => async () => {
           if (prefetchRunIdRef.current !== runId) return;
+          const concreteTopic = nextAiTopic(taskToFetch, targetMode, topic);
 
           setPrefetchProgress({
             current: computeLiveReadyFromRef(),
@@ -1244,7 +1246,7 @@ export default function App() {
   const handleGenerateNewAiTask = async () => {
     markUserAiRequest();
     const concreteLevel = isValidLevel(level) ? level : 'intermediate';
-    const concreteTopic = isValidAcademicTopic(topic) ? topic : 'science-tech';
+    const queueTopic = practiceMode === 'exam' ? topic : isValidAcademicTopic(topic) ? topic : 'science-tech';
 
     // 1. Instant delivery if pre-fetched question is ready in the queue!
     if (getPrefetchCount(currentTaskType, practiceMode, prefetchedQueueRef.current) > 0) {
@@ -1252,7 +1254,7 @@ export default function App() {
         prefetchedQueueRef.current,
         currentTaskType,
         concreteLevel,
-        concreteTopic,
+        queueTopic,
         practiceMode
       );
       if (readyTask) {
@@ -1283,7 +1285,7 @@ export default function App() {
           {
             taskType: currentTaskType,
             level: concreteLevel,
-            topic: concreteTopic,
+            topic: readyTask.topic || queueTopic,
             content: readyTask,
             audioUrl: readyTask.audioUrl || null,
             audioClips: readyTask.audioClips || null,
@@ -1299,6 +1301,7 @@ export default function App() {
       }
     }
 
+    const concreteTopic = nextAiTopic(currentTaskType, practiceMode, topic);
     // 2. Standard fetch if queue was empty
     setIsGenerating(true);
     setGenerationError(null);

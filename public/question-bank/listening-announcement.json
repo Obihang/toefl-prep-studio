@@ -368,5 +368,79 @@
         "why": "The announcement states that winning 'grants each recipient two subsidized ten-dollar orchestra tickets.'"
       }
     ]
+  },
+  {
+    "id": "mix-cast",
+    "title": "An Open Audition",
+    "topic": "arts-humanities",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "context": "At the student theater",
+    "speakerName": "Rosa Hill",
+    "speakerGender": "female",
+    "script": "Before you head home, a quick reminder about Saturday’s auditions. Our director wants to hear how people respond to each other, so everyone will read a short scene with a partner. We’ll pair you up when you arrive. There’s no need to memorize anything. Now, the main theater is being painted, so meet us in the dance studio across the courtyard. You can still pick up a copy of the scene at the theater office until Friday afternoon.",
+    "questions": [
+      {
+        "q": "Why will students read in pairs?",
+        "options": [
+          "To shorten the auditions",
+          "To practice memorizing lines",
+          "To demonstrate how they interact",
+          "To help assign rehearsal rooms"
+        ],
+        "answer": 2,
+        "correctAnswer": 2,
+        "why": "The director wants to hear how readers respond to each other."
+      },
+      {
+        "q": "Where will the auditions take place?",
+        "options": [
+          "In the theater office",
+          "In the dance studio",
+          "In the courtyard",
+          "On the main stage"
+        ],
+        "answer": 1,
+        "correctAnswer": 1,
+        "why": "Painting has made the main theater unavailable, so students will meet in the studio."
+      }
+    ]
+  },
+  {
+    "id": "mix-vendors",
+    "title": "Market Day Payments",
+    "topic": "business-economics",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "context": "At a briefing for student vendors",
+    "speakerName": "Leon Park",
+    "speakerGender": "male",
+    "script": "I’ve had a few emails about the deposit for a market stall. You’ll get the full amount back as long as you clear your space by six and return your folding table to the loading dock. One detail has changed since we sent out the instructions. The cashier’s office closes early on Fridays, so please bring your signed return slip to the student union desk instead. They’ll arrange a transfer to your account on Monday. Any questions before we look at the floor plan?",
+    "questions": [
+      {
+        "q": "What must vendors do to recover the entire deposit?",
+        "options": [
+          "Sell all their merchandise",
+          "Submit a floor plan",
+          "Visit the cashier on Monday",
+          "Clear their space by six and return the table"
+        ],
+        "answer": 3,
+        "correctAnswer": 3,
+        "why": "The two conditions are clearing the stall by six and returning the folding table."
+      },
+      {
+        "q": "Why does the speaker mention the cashier’s schedule?",
+        "options": [
+          "To explain a change in where to submit a slip",
+          "To encourage earlier sales",
+          "To announce a new fee",
+          "To explain why tables must be returned"
+        ],
+        "answer": 0,
+        "correctAnswer": 0,
+        "why": "The early closing means vendors must take the slip to the student union desk."
+      }
+    ]
   }
 ]
