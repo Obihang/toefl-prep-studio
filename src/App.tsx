@@ -1,3 +1,4 @@
+import { TimedSection } from './components/TimedSection';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -176,6 +177,9 @@ export default function App() {
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generationSuccess, setGenerationSuccess] = useState(false);
   const [lastModelUsed, setLastModelUsed] = useState<string | null>(null);
+  const [timedTypes, setTimedTypes] = useState<TaskTypeId[]>([]);
+  const timed = timedTypes.length > 0;
+  const [minutes, setMinutes] = useState(60);
   const [isMockTest, setIsMockTest] = useState(false);
   const [reportedQuestionId, setReportedQuestionId] = useState<string | null>(null);
   const [reportError, setReportError] = useState<string | null>(null);
@@ -627,13 +631,13 @@ export default function App() {
   useEffect(() => {
     let timer: any = null;
     const isTimedWritingTask = currentTaskType === 'write-email' || currentTaskType === 'academic-discussion';
-    if (isTimedWritingTask && isWritingTimerEnabled && isWritingTimerRunning && writingTimerSeconds > 0) {
+    if (!timed && isTimedWritingTask && isWritingTimerEnabled && isWritingTimerRunning && writingTimerSeconds > 0) {
       timer = setInterval(() => {
         setWritingTimerSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
       }, 1000);
     }
     return () => clearInterval(timer);
-  }, [currentTaskType, isWritingTimerEnabled, isWritingTimerRunning, writingTimerSeconds]);
+  }, [timed, currentTaskType, isWritingTimerEnabled, isWritingTimerRunning, writingTimerSeconds]);
   
   // Settings & active-task background prefetch progress
   const [enablePrefetching, setEnablePrefetching] = useState<boolean>(() => {
@@ -941,7 +945,7 @@ export default function App() {
   // and immediately refills any consumed task when liveReadyCount < totalInSection.
   const runCurrentTaskPrefetch = React.useCallback(
     async (forceExtraForActiveTask: boolean = false) => {
-      if (isMockTest) return;
+      if (timed || isMockTest) return;
 
       if (!enablePrefetching) {
         isSectionPrefetchRunningRef.current = false;
@@ -1135,6 +1139,7 @@ export default function App() {
       }
     },
     [
+      timed,
       isMockTest,
       enablePrefetching,
       totalInSection,
@@ -1150,7 +1155,7 @@ export default function App() {
   useEffect(() => {
     prefetchRunIdRef.current++;
     isSectionPrefetchRunningRef.current = false;
-  }, [activeSection, level, topic, practiceMode, enablePrefetching]);
+  }, [timed, activeSection, level, topic, practiceMode, enablePrefetching]);
 
   // Automatically trigger prefetch whenever any tab in the current section has 0 prefetched questions (liveReadyCount < totalInSection)
   // or when the user clicks "+1 More" (prefetchBatchCount increments)
@@ -1162,7 +1167,7 @@ export default function App() {
       return;
     }
 
-    if (!enablePrefetching || isMockTest) {
+    if (timed || !enablePrefetching || isMockTest) {
       return;
     }
 
@@ -1191,6 +1196,7 @@ export default function App() {
     practiceMode,
     enablePrefetching,
     prefetchBatchCount,
+    timed,
     isMockTest,
     liveReadyCount,
     totalInSection,
@@ -1405,7 +1411,7 @@ export default function App() {
 
   // Global modifier-only Keyboard Shortcuts (NEVER fires on bare single-letter, bare number, or bare Space keys)
   useEffect(() => {
-    if (!shortcutsEnabled) return;
+    if (timed || !shortcutsEnabled) return;
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (isDashboardOpen || isHistoryOpen || isRubricsOpen || isStatusModalOpen || Boolean(devEditorTask)) {
@@ -1661,6 +1667,7 @@ export default function App() {
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [
+    timed,
     shortcutsEnabled,
     currentTaskType,
     isMockTest,
@@ -1821,10 +1828,248 @@ export default function App() {
     }
   };
 
+  const renderTask = (currentTaskType: TaskTypeId, activeTask: any, next: () => void, complete: () => void) => (
+      <>
+        {/* Global Select-to-Save Vocabulary Handler */}
+        <SelectionHandler taskType={currentTaskType} />
+
+        {/* Interactive Task Stage */}
+        <section aria-label="Interactive Task Workspace" className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs">
+          {isMockTest ? (
+            <Suspense fallback={null}>
+              <MockTestView />
+            </Suspense>
+          ) : (
+            <>
+              {reportError && (
+                <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>{reportError}</span>
+                  </div>
+                  <button onClick={() => setReportError(null)} className="text-rose-600 hover:text-rose-800 p-0.5 cursor-pointer">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {currentTaskType === 'complete-words' && (
+                <CompleteWordsView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as CompleteWordsTask}
+                  coachMode={practiceMode === 'coach'}
+                  wordWrapperClassName="inline-flex items-baseline whitespace-nowrap"
+                  blankInputClassName="text-base font-semibold"
+                  onComplete={complete}
+                  onNextTask={next}
+                />
+              )}
+
+              {currentTaskType === 'daily-life' && (
+                <DailyLifeView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as any}
+                  coachMode={practiceMode === 'coach'}
+                  skillFocus={timed ? 'all' : readingSkillFocus}
+                  leftColumnClassName="lg:sticky lg:top-6 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
+                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
+                  onComplete={complete}
+                  onNextTask={next}
+                />
+              )}
+
+              {(currentTaskType === 'reading-academic' || currentTaskType === 'reading-passage') && (
+                <ReadingPassageView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as ReadingPassageTask}
+                  coachMode={practiceMode === 'coach'}
+                  skillFocus={timed ? 'all' : readingSkillFocus}
+                  leftColumnClassName="lg:sticky lg:top-6 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
+                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
+                  onComplete={complete}
+                  onNextTask={next}
+                />
+              )}
+
+              {currentTaskType === 'listening-choose-response' && (
+                <ListeningChooseResponseView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as any}
+                  coachMode={practiceMode === 'coach'}
+                  onComplete={complete}
+                  onNextTask={next}
+                />
+              )}
+
+              {(currentTaskType === 'listening-dialogue' || currentTaskType === 'listening-conversation') && (
+                <ListeningDialogueView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as ListeningTask}
+                  coachMode={practiceMode === 'coach'}
+                  leftColumnClassName="lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
+                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
+                  excerptBadgeLabel="🎧 Listen again to part of the conversation"
+                  onComplete={complete}
+                  onNextTask={next}
+                />
+              )}
+
+              {currentTaskType === 'listening-announcement' && (
+                <ListeningAnnouncementView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as any}
+                  coachMode={practiceMode === 'coach'}
+                  leftColumnClassName="lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
+                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
+                  onComplete={complete}
+                  onNextTask={next}
+                />
+              )}
+
+              {(currentTaskType === 'listening-academic-talk' || currentTaskType === 'listening-lecture') && (
+                <ListeningAcademicTalkView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as any}
+                  coachMode={practiceMode === 'coach'}
+                  leftColumnClassName="lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
+                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
+                  excerptBadgeLabel="🎧 Listen again to part of the talk"
+                  onComplete={complete}
+                  onNextTask={next}
+                />
+              )}
+
+              {currentTaskType === 'build-sentence' && (
+                <BuildSentenceView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as BuildSentenceTask}
+                  coachMode={practiceMode === 'coach'}
+                  onComplete={complete}
+                  onNextTask={next}
+                />
+              )}
+
+              {currentTaskType === 'write-email' && (
+                <WriteEmailView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as WriteEmailTask}
+                  coachMode={practiceMode === 'coach'}
+                  spellCheck={false}
+                  annotatedReviewTitle="Annotated Response Review (Errors & Wording Highlights)"
+                  localGraderLabel="⚡ Instant Local Grader"
+                  aiGraderLabel="✨ Deep AI Grader"
+                  apiKeyPromptText="Want deeper semantic AI grading? Add a free Groq/Gemini key in Settings"
+                  isWritingTimerEnabled={isWritingTimerEnabled}
+                  onToggleWritingTimer={timed ? undefined : (enabled) => {
+                    setIsWritingTimerEnabled(enabled);
+                    if (enabled) {
+                      if (writingTimerSeconds <= 0) setWritingTimerSeconds(420);
+                      setIsWritingTimerRunning(true);
+                    } else {
+                      setIsWritingTimerRunning(false);
+                    }
+                  }}
+                  isWritingTimerRunning={timed ? undefined : isWritingTimerRunning}
+                  onChangeWritingTimerRunning={timed ? undefined : setIsWritingTimerRunning}
+                  writingTimerSeconds={timed ? undefined : writingTimerSeconds}
+                  onChangeWritingTimerSeconds={timed ? undefined : setWritingTimerSeconds}
+                  onComplete={complete}
+                  onNextTask={next}
+                  onOpenApiKeySettings={() => {
+                    setDashboardDefaultTab('settings');
+                    setIsDashboardOpen(true);
+                  }}
+                />
+              )}
+
+              {currentTaskType === 'academic-discussion' && (
+                <AcademicDiscussionView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as AcademicDiscussionTask}
+                  coachMode={practiceMode === 'coach'}
+                  spellCheck={false}
+                  annotatedReviewTitle="Annotated Response Review (Errors & Wording Highlights)"
+                  localGraderLabel="⚡ Instant Local Grader"
+                  aiGraderLabel="✨ Deep AI Grader"
+                  apiKeyPromptText="Want deeper semantic AI grading? Add a free Groq/Gemini key in Settings"
+                  isWritingTimerEnabled={isWritingTimerEnabled}
+                  onToggleWritingTimer={timed ? undefined : (enabled) => {
+                    setIsWritingTimerEnabled(enabled);
+                    if (enabled) {
+                      if (writingTimerSeconds <= 0) setWritingTimerSeconds(600);
+                      setIsWritingTimerRunning(true);
+                    } else {
+                      setIsWritingTimerRunning(false);
+                    }
+                  }}
+                  isWritingTimerRunning={timed ? undefined : isWritingTimerRunning}
+                  onChangeWritingTimerRunning={timed ? undefined : setIsWritingTimerRunning}
+                  writingTimerSeconds={timed ? undefined : writingTimerSeconds}
+                  onChangeWritingTimerSeconds={timed ? undefined : setWritingTimerSeconds}
+                  onComplete={complete}
+                  onNextTask={next}
+                  onOpenApiKeySettings={() => {
+                    setDashboardDefaultTab('settings');
+                    setIsDashboardOpen(true);
+                  }}
+                />
+              )}
+
+              {currentTaskType === 'listen-repeat' && (
+                <ListenRepeatView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as ListenRepeatTask}
+                  coachMode={practiceMode === 'coach'}
+                  activeCardHighlightClass="ring-2 ring-emerald-500 shadow-md"
+                  onComplete={() => {
+                    complete();
+                    document.getElementById('listen-repeat-cumulative-result')?.scrollIntoView({
+                      behavior: 'smooth',
+                      block: 'center',
+                    });
+                  }}
+                  onNextTask={next}
+                />
+              )}
+
+              {currentTaskType === 'speaking-interview' && (
+                <SpeakingInterviewView
+                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
+                  task={activeTask as SpeakingInterviewTask}
+                  coachMode={practiceMode === 'coach'}
+                  activeCardHighlightClass="ring-2 ring-emerald-500 shadow-md"
+                  localGraderLabel="⚡ Instant Local Grader"
+                  aiGraderLabel="✨ Deep AI Grader"
+                  apiKeyPromptText="Want deeper semantic AI grading? Add a free Groq/Gemini key in Settings"
+                  onComplete={() => {
+                    complete();
+                    document.getElementById('interview-evaluation-result')?.scrollIntoView({
+                      behavior: 'smooth',
+                      block: 'center',
+                    });
+                  }}
+                  onNextTask={next}
+                  onOpenApiKeySettings={() => {
+                    setDashboardDefaultTab('settings');
+                    setIsDashboardOpen(true);
+                  }}
+                />
+              )}
+            </>
+          )}
+        </section>
+      </>
+  );
+
   return (
     <div className="min-h-screen font-sans antialiased selection:bg-teal-200 selection:text-teal-950 flex flex-col motion-reduce:transition-none bg-[#fafaf8] text-slate-900">
       {/* Top Bar Contract: 3 Zones (Wordmark - 4 Nav Links - 1 Action CTA) */}
-      <header className="border-b border-slate-200 bg-white/95 backdrop-blur-xs sticky top-0 z-40">
+      {!timed && <header className="border-b border-slate-200 bg-white/95 backdrop-blur-xs sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Bespoke 4-Skill Studio Crest & Wordmark */}
           <a
@@ -1942,14 +2187,29 @@ export default function App() {
             </button>
           </div>
         </div>
-      </header>
+      </header>}
 
       {/* Main Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full space-y-6">
+        {!timed && <>
         {!isMockTest && (
           <>
             {/* Workspace Controls Deck: Task Type Segmented Bar */}
             <section aria-label="Task Selection Bar" className="space-y-3">
+              {practiceMode === 'exam' && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl bg-teal-50 border border-teal-200 px-4 py-3">
+                  <label className="font-semibold text-sm">Timed {activeSection}
+                    <select className="ml-3 rounded-lg border bg-white p-2" value={minutes} onChange={e => setMinutes(Number(e.target.value))}>
+                      {[10, 20, 30, 45, 60, 90, 120].map(m => <option key={m} value={m}>{m} min</option>)}
+                    </select>
+                  </label>
+                  <button className="bg-teal-800 text-white px-4 py-2 rounded-lg font-semibold cursor-pointer hover:bg-teal-900"
+                    onClick={() => setTimedTypes([currentTaskType, ...sectionTasks.filter(t => t !== currentTaskType)])}>
+                    Start timed mode
+                  </button>
+                  <span className="text-sm text-teal-950">Unseen sets across all topics and levels. Starts with this format. Submit before time runs out.</span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-3 flex-wrap">
                   <div
@@ -2458,243 +2718,47 @@ export default function App() {
           </div>
         )}
 
-        {/* Global Select-to-Save Vocabulary Handler */}
-        <SelectionHandler taskType={currentTaskType} />
-
-        {/* Interactive Task Stage */}
-        <section aria-label="Interactive Task Workspace" className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs">
-          {isMockTest ? (
-            <Suspense fallback={null}>
-              <MockTestView />
-            </Suspense>
-          ) : (
-            <>
-              {reportError && (
-                <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                    <span>{reportError}</span>
-                  </div>
-                  <button onClick={() => setReportError(null)} className="text-rose-600 hover:text-rose-800 p-0.5 cursor-pointer">
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {currentTaskType === 'complete-words' && (
-                <CompleteWordsView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as CompleteWordsTask}
-                  coachMode={practiceMode === 'coach'}
-                  wordWrapperClassName="inline-flex items-baseline whitespace-nowrap"
-                  blankInputClassName="text-base font-semibold"
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion('complete-words')}
-                />
-              )}
-
-              {currentTaskType === 'daily-life' && (
-                <DailyLifeView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as any}
-                  coachMode={practiceMode === 'coach'}
-                  skillFocus={readingSkillFocus}
-                  leftColumnClassName="lg:sticky lg:top-6 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
-                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
-                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion('daily-life')}
-                />
-              )}
-
-              {(currentTaskType === 'reading-academic' || currentTaskType === 'reading-passage') && (
-                <ReadingPassageView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as ReadingPassageTask}
-                  coachMode={practiceMode === 'coach'}
-                  skillFocus={readingSkillFocus}
-                  leftColumnClassName="lg:sticky lg:top-6 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
-                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
-                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion(currentTaskType)}
-                />
-              )}
-
-              {currentTaskType === 'listening-choose-response' && (
-                <ListeningChooseResponseView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as any}
-                  coachMode={practiceMode === 'coach'}
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion('listening-choose-response')}
-                />
-              )}
-
-              {(currentTaskType === 'listening-dialogue' || currentTaskType === 'listening-conversation') && (
-                <ListeningDialogueView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as ListeningTask}
-                  coachMode={practiceMode === 'coach'}
-                  leftColumnClassName="lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
-                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
-                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
-                  excerptBadgeLabel="🎧 Listen again to part of the conversation"
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion(currentTaskType)}
-                />
-              )}
-
-              {currentTaskType === 'listening-announcement' && (
-                <ListeningAnnouncementView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as any}
-                  coachMode={practiceMode === 'coach'}
-                  leftColumnClassName="lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
-                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
-                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion('listening-announcement')}
-                />
-              )}
-
-              {(currentTaskType === 'listening-academic-talk' || currentTaskType === 'listening-lecture') && (
-                <ListeningAcademicTalkView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as any}
-                  coachMode={practiceMode === 'coach'}
-                  leftColumnClassName="lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
-                  rightColumnClassName="lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2 scroll-smooth"
-                  footerBarClassName="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200"
-                  excerptBadgeLabel="🎧 Listen again to part of the talk"
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion(currentTaskType)}
-                />
-              )}
-
-              {currentTaskType === 'build-sentence' && (
-                <BuildSentenceView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as BuildSentenceTask}
-                  coachMode={practiceMode === 'coach'}
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion(currentTaskType)}
-                />
-              )}
-
-              {currentTaskType === 'write-email' && (
-                <WriteEmailView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as WriteEmailTask}
-                  coachMode={practiceMode === 'coach'}
-                  spellCheck={false}
-                  annotatedReviewTitle="Annotated Response Review (Errors & Wording Highlights)"
-                  localGraderLabel="⚡ Instant Local Grader"
-                  aiGraderLabel="✨ Deep AI Grader"
-                  apiKeyPromptText="Want deeper semantic AI grading? Add a free Groq/Gemini key in Settings"
-                  isWritingTimerEnabled={isWritingTimerEnabled}
-                  onToggleWritingTimer={(enabled) => {
-                    setIsWritingTimerEnabled(enabled);
-                    if (enabled) {
-                      if (writingTimerSeconds <= 0) setWritingTimerSeconds(420);
-                      setIsWritingTimerRunning(true);
-                    } else {
-                      setIsWritingTimerRunning(false);
-                    }
-                  }}
-                  isWritingTimerRunning={isWritingTimerRunning}
-                  onChangeWritingTimerRunning={setIsWritingTimerRunning}
-                  writingTimerSeconds={writingTimerSeconds}
-                  onChangeWritingTimerSeconds={setWritingTimerSeconds}
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion(currentTaskType)}
-                  onOpenApiKeySettings={() => {
-                    setDashboardDefaultTab('settings');
-                    setIsDashboardOpen(true);
-                  }}
-                />
-              )}
-
-              {currentTaskType === 'academic-discussion' && (
-                <AcademicDiscussionView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as AcademicDiscussionTask}
-                  coachMode={practiceMode === 'coach'}
-                  spellCheck={false}
-                  annotatedReviewTitle="Annotated Response Review (Errors & Wording Highlights)"
-                  localGraderLabel="⚡ Instant Local Grader"
-                  aiGraderLabel="✨ Deep AI Grader"
-                  apiKeyPromptText="Want deeper semantic AI grading? Add a free Groq/Gemini key in Settings"
-                  isWritingTimerEnabled={isWritingTimerEnabled}
-                  onToggleWritingTimer={(enabled) => {
-                    setIsWritingTimerEnabled(enabled);
-                    if (enabled) {
-                      if (writingTimerSeconds <= 0) setWritingTimerSeconds(600);
-                      setIsWritingTimerRunning(true);
-                    } else {
-                      setIsWritingTimerRunning(false);
-                    }
-                  }}
-                  isWritingTimerRunning={isWritingTimerRunning}
-                  onChangeWritingTimerRunning={setIsWritingTimerRunning}
-                  writingTimerSeconds={writingTimerSeconds}
-                  onChangeWritingTimerSeconds={setWritingTimerSeconds}
-                  onComplete={() => markQuestionCompleted(activeTask)}
-                  onNextTask={() => handleNextQuestion(currentTaskType)}
-                  onOpenApiKeySettings={() => {
-                    setDashboardDefaultTab('settings');
-                    setIsDashboardOpen(true);
-                  }}
-                />
-              )}
-
-              {currentTaskType === 'listen-repeat' && (
-                <ListenRepeatView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as ListenRepeatTask}
-                  coachMode={practiceMode === 'coach'}
-                  activeCardHighlightClass="ring-2 ring-emerald-500 shadow-md"
-                  onComplete={() => {
-                    markQuestionCompleted(activeTask);
-                    document.getElementById('listen-repeat-cumulative-result')?.scrollIntoView({
-                      behavior: 'smooth',
-                      block: 'center',
-                    });
-                  }}
-                  onNextTask={() => handleNextQuestion(currentTaskType)}
-                />
-              )}
-
-              {currentTaskType === 'speaking-interview' && (
-                <SpeakingInterviewView
-                  key={`${practiceMode}-${activeTask.id || (activeTask as any).title}-${taskResetNonce}`}
-                  task={activeTask as SpeakingInterviewTask}
-                  coachMode={practiceMode === 'coach'}
-                  activeCardHighlightClass="ring-2 ring-emerald-500 shadow-md"
-                  localGraderLabel="⚡ Instant Local Grader"
-                  aiGraderLabel="✨ Deep AI Grader"
-                  apiKeyPromptText="Want deeper semantic AI grading? Add a free Groq/Gemini key in Settings"
-                  onComplete={() => {
-                    markQuestionCompleted(activeTask);
-                    document.getElementById('interview-evaluation-result')?.scrollIntoView({
-                      behavior: 'smooth',
-                      block: 'center',
-                    });
-                  }}
-                  onNextTask={() => handleNextQuestion('speaking-interview')}
-                  onOpenApiKeySettings={() => {
-                    setDashboardDefaultTab('settings');
-                    setIsDashboardOpen(true);
-                  }}
-                />
-              )}
-            </>
-          )}
-        </section>
+        </>}
+        {timed ? (
+          <TimedSection
+            types={timedTypes}
+            minutes={minutes}
+            fetching={enablePrefetching}
+            enableFetching={() => setEnablePrefetching(true)}
+            queued={type => prefetchedQueueRef.current[type] || []}
+            generate={async type => {
+              markUserAiRequest();
+              const difficulty = isValidLevel(level) ? level : 'intermediate';
+              const subject = nextAiTopic(type, 'exam', 'all');
+              const response = await callBackendGenerate(type, difficulty, subject);
+              if (!response.success || !response.data || response.data.isFallback) return null;
+              return { ...response.data, level: difficulty, topic: subject, id: response.data.id || `ai-${Date.now()}` };
+            }}
+            accept={(type, task, generated) => {
+              if (generated) {
+                incrementAiGeneratedCount(1);
+                void saveVerifiedQuestion({
+                  taskType: type, level: task.level, topic: task.topic, content: task,
+                  source: 'ai', generatedBy: displayName || getScholarUsername(),
+                }, 'exam').catch(() => {});
+              } else {
+                const queue = prefetchedQueueRef.current;
+                if (!queue[type]?.includes(task)) return;
+                const updated = { ...queue, [type]: queue[type].filter(q => q !== task) };
+                prefetchedQueueRef.current = updated;
+                savePrefetchQueueToStorage(updated, 'exam');
+                setPrefetchedQueue(updated);
+              }
+            }}
+            renderTask={renderTask}
+            exit={() => setTimedTypes([])}
+            history={() => setIsHistoryOpen(true)}
+          />
+        ) : renderTask(currentTaskType, activeTask, () => handleNextQuestion(currentTaskType), () => markQuestionCompleted(activeTask))}
       </main>
 
       {/* Footer following anti-slop rules: quiet, clean links and copyright */}
-      <footer className="border-t border-slate-200 bg-white mt-12 py-6 text-xs text-slate-500">
+      {!timed && <footer className="border-t border-slate-200 bg-white mt-12 py-6 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <span>TOEFL Prep Studio</span>
@@ -2720,7 +2784,7 @@ export default function App() {
             <GlobalReportButton />
           </div>
         </div>
-      </footer>
+      </footer>}
 
       {/* Diagnostic Voice Fallback Toast */}
       <VoiceDiagnosticToast
