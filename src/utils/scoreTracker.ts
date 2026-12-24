@@ -695,18 +695,8 @@ export function calculateMyBestScores(history: PracticeRecord[]): MyBestScoresSu
   };
 }
 
-export function convertToScaledScore(score: number, maxScore: number): number {
-  if (maxScore <= 0) return 0;
-  const ratio = Math.min(1, Math.max(0, score / maxScore));
-  if (ratio >= 0.95) return 30;
-  if (ratio >= 0.9) return 28;
-  if (ratio >= 0.8) return 25;
-  if (ratio >= 0.7) return 22;
-  if (ratio >= 0.6) return 19;
-  if (ratio >= 0.5) return 16;
-  if (ratio >= 0.4) return 13;
-  return Math.max(8, Math.round(ratio * 30));
-}
+export { practiceScaledScore as convertToScaledScore } from './toeflScoring';
+import { practiceScaledScore as convertToScaledScore } from './toeflScoring';
 
 export function getWeakAreas(history: PracticeRecord[]): { section: string, avgScore: number }[] {
   if (!history || history.length === 0) return [];

@@ -94,22 +94,14 @@ export function convertScaledToBand6(scaledScore30: number, section?: SectionTyp
   return 1.0;
 }
 
-/**
- * Convert accuracy percentage (0-100 or 0-1) to TOEFL 1.0 - 6.0 band score per Table 3.
- * 95-100% (29-30/30) -> Band 6.0; 90% (28/30) -> Band 5.5.
- */
+/** Linear practice estimate. Adaptive test equating is unavailable in Studio. */
+export function practiceScaledScore(score: number, possible: number): number {
+  if (!Number.isFinite(score) || !Number.isFinite(possible) || possible <= 0) return 0;
+  return Math.round(30 * Math.min(1, Math.max(0, score / possible)));
+}
+
 export function percentageToBand6(percentage: number, section: SectionType = 'Reading'): number {
-  const ratio = percentage > 1 ? Math.min(1, Math.max(0, percentage / 100)) : Math.min(1, Math.max(0, percentage));
-  let scaled30: number;
-  if (ratio >= 0.95) scaled30 = 30;
-  else if (ratio >= 0.9) scaled30 = 28;
-  else if (ratio >= 0.8) scaled30 = 25;
-  else if (ratio >= 0.7) scaled30 = 22;
-  else if (ratio >= 0.6) scaled30 = 19;
-  else if (ratio >= 0.5) scaled30 = 16;
-  else if (ratio >= 0.4) scaled30 = 13;
-  else scaled30 = Math.max(8, Math.round(ratio * 30));
-  return convertScaledToBand6(scaled30, section);
+  return convertScaledToBand6(practiceScaledScore(percentage, percentage > 1 ? 100 : 1), section);
 }
 
 /**
@@ -515,15 +507,8 @@ export function calculateListenRepeatSessionScore(
   const avgScore5 = Number((totalRawScore35 / count).toFixed(1));
   const overallWordAccuracy = Math.round(totalAccuracySum / count);
 
-  const rawRatio = totalRawScore35 / maxRawScore35;
-  const accRatio = overallWordAccuracy / 100;
-  const combinedRatio = rawRatio * 0.7 + accRatio * 0.3;
-
-  const scaledScore30 =
-    totalRawScore35 === 0 && overallWordAccuracy === 0
-      ? 0
-      : Math.max(1, Math.min(30, Math.round(combinedRatio * 30)));
-
+  // Word accuracy already contributes to each sentence rating.
+  const scaledScore30 = practiceScaledScore(totalRawScore35, maxRawScore35);
   const bandScore6 = convertScaledToBand6(scaledScore30, 'Speaking');
   const cefrInfo = getCefrFromBand6(bandScore6);
 

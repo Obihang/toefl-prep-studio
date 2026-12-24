@@ -329,7 +329,7 @@ export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplet
               <span>
                 Est. TOEFL:{' '}
                 <strong className="font-mono text-teal-800">
-                  Band {convertScaledToBand6(convertToScaledScore(correctCount, normalizedItems.length)).toFixed(1)} / 6.0
+                  Band {convertScaledToBand6(convertToScaledScore(correctCount, normalizedItems.length), 'Writing').toFixed(1)} / 6.0
                 </strong>
               </span>
             </div>

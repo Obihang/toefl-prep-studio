@@ -199,7 +199,7 @@ export const WriteEmailView: React.FC<Props> = ({
       markUserAiRequest();
     }
     if (wordCount < 40) {
-      setEvalError('Please write at least 40 words before submitting for official TOEFL evaluation.');
+      setEvalError('Please write at least 40 words before submitting for practice feedback.');
       return;
     }
 
@@ -271,8 +271,8 @@ export const WriteEmailView: React.FC<Props> = ({
         }
       }
 
-      const scaled = evalData.scaledScore || 25;
-      const band6 = evalData.bandScore6 ?? (scaled >= 29 ? 6.0 : scaled >= 26 ? 5.5 : scaled >= 23 ? 5.0 : scaled >= 20 ? 4.5 : scaled >= 17 ? 4.0 : 3.5);
+      const scaled = evalData.scaledScore ?? localBaseline.scaledScore;
+      const band6 = evalData.bandScore6 ?? localBaseline.bandScore6;
 
       savePracticeRecord({
         reviewContext: [task.situation, ...(task.goals || [])].join('\n'),
@@ -628,7 +628,7 @@ export const WriteEmailView: React.FC<Props> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-teal-700">Official ETS Rater Assessment</span>
+                <span className="text-xs font-semibold uppercase tracking-wider text-teal-700">{evalResult.isLocalEvaluation ? 'Local' : 'AI'} practice estimate</span>
                 <span className="text-xs text-slate-400">·</span>
                 <span className="text-xs font-medium text-slate-600">{evalResult.performanceLevel}</span>
               </div>
@@ -639,7 +639,7 @@ export const WriteEmailView: React.FC<Props> = ({
               <div className="bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-lg text-center">
                 <div className="text-[10px] text-teal-700 font-semibold uppercase tracking-wider">TOEFL Band (1-6)</div>
                 <div className="text-base font-mono font-bold text-teal-900">
-                  Band {(evalResult.bandScore6 ?? (evalResult.scaledScore >= 29 ? 6.0 : evalResult.scaledScore >= 26 ? 5.5 : evalResult.scaledScore >= 23 ? 5.0 : evalResult.scaledScore >= 20 ? 4.5 : 4.0)).toFixed(1)} / 6.0
+                  Band {evalResult.bandScore6.toFixed(1)} / 6.0
                 </div>
               </div>
               <div className="bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-center">
@@ -688,7 +688,6 @@ export const WriteEmailView: React.FC<Props> = ({
               modelBand6Rewrite={evalResult.modelBand6Rewrite || (task as any).modelResponse}
               benchmarkAnalysis={evalResult.benchmarkAnalysis}
               notice={evalResult.notice}
-              subScores={evalResult.subScores}
               bulletAnalysis={evalResult.bulletAnalysis}
             />
           )}

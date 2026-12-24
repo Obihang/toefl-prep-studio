@@ -1,3 +1,4 @@
+import { convertScaledToBand6 } from '../../../utils/toeflScoring';
 import React from 'react';
 import {
   Sparkles,
@@ -83,21 +84,13 @@ export const SpeakingEvaluationCard: React.FC<SpeakingEvaluationCardProps> = ({
 
   const bandScore =
     evaluationResult.bandScore6 ??
-    (evaluationResult.scaledScore >= 29
-      ? 6.0
-      : evaluationResult.scaledScore >= 26
-      ? 5.5
-      : evaluationResult.scaledScore >= 23
-      ? 5.0
-      : evaluationResult.scaledScore >= 20
-      ? 4.5
-      : 4.0);
+    convertScaledToBand6(evaluationResult.scaledScore ?? 0, 'Speaking');
 
   const rawRubric = evaluationResult.rawRubricScore ?? evaluationResult.bandScore;
   const rawRubricDisplay =
     typeof rawRubric === 'number' && rawRubric <= 5
       ? rawRubric.toFixed(1)
-      : String(rawRubric || '4.5');
+      : '—';
 
   const questions: any[] = Array.isArray(task?.questions) ? task.questions : [];
   const submissionData: any[] = Array.isArray(evaluationResult.submissionData)
@@ -114,7 +107,7 @@ export const SpeakingEvaluationCard: React.FC<SpeakingEvaluationCardProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-teal-700">Official ETS Rater Assessment</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-teal-700">{evaluationResult.isLocalEvaluation ? 'Local' : 'AI'} practice estimate</span>
             <span className="text-xs text-slate-400">·</span>
             <span className="text-xs font-medium text-slate-600">{evaluationResult.performanceLevel || 'High-Intermediate'}</span>
           </div>
@@ -150,21 +143,15 @@ export const SpeakingEvaluationCard: React.FC<SpeakingEvaluationCardProps> = ({
         </div>
       )}
 
-      {/* SubScores */}
-      {evaluationResult.subScores && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div className="bg-white border border-slate-200 rounded-lg p-2.5 text-center shadow-2xs">
-            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Task Fulfillment</span>
-            <div className="text-sm font-bold text-teal-900 mt-0.5">{Number(evaluationResult.subScores.taskFulfillment || 0).toFixed(1)} / 6.0</div>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-lg p-2.5 text-center shadow-2xs">
-            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Language Use</span>
-            <div className="text-sm font-bold text-teal-900 mt-0.5">{Number(evaluationResult.subScores.languageUse || 0).toFixed(1)} / 6.0</div>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-lg p-2.5 text-center shadow-2xs">
-            <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Topic Development</span>
-            <div className="text-sm font-bold text-teal-900 mt-0.5">{Number(evaluationResult.subScores.topicDevelopment || 0).toFixed(1)} / 6.0</div>
-          </div>
+      <p className="text-sm text-slate-600">
+        Based on transcripts. Check recognition errors before interpreting your score.
+        Pronunciation and vocal delivery are unassessed.
+      </p>
+      {Array.isArray(evaluationResult.questionScores) && (
+        <div className="flex flex-wrap gap-3 text-sm font-semibold">
+          {evaluationResult.questionScores.map((score: number, i: number) => (
+            <span key={i}>Q{i + 1} · {score}/5</span>
+          ))}
         </div>
       )}
 

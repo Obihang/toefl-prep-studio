@@ -1,4 +1,4 @@
-import { convertScaledToBand6 } from './scoreTracker';
+import { convertScaledToBand6 } from './toeflScoring';
 import { calculateSentenceMatch } from './audioSpeech';
 import { scoreListenRepeatSentence, calculateListenRepeatSessionScore } from './toeflScoring';
 
@@ -554,6 +554,13 @@ function countProposedAlternativeTimeSlots(studentText: string, promptData: any,
  * 2. Topic & Bullet-Point Relevance Scoring:
  * Extracts significant topic keywords and verifies each required objective for Write an Email.
  */
+export function missingMeetingDetail(goal: string, response: string): string | undefined {
+  if (/\boffice[ -]hours?\b/i.test(goal) && !/\boffice[ -]hours?\b/i.test(response))
+    return 'Explicitly request a meeting during office hours.';
+  if (/\b(?:15|fifteen)[ -]+min/i.test(goal) && !/\b(?:(?:15|fifteen)[ -]*min|quarter (?:of )?an hour)/i.test(response))
+    return 'Specify the requested 15-minute duration.';
+}
+
 export function computeTopicRelevance(
   studentText: string,
   promptData: any,
@@ -660,33 +667,25 @@ export function computeTopicRelevance(
     const goalWords = tokenizeWords(goal).filter(
       (w) => w.length >= 4 && !STOP_WORDS.has(w) && !['meet', 'with', 'when', 'could', 'would', 'your'].includes(w)
     );
-    if (goalWords.length === 0) {
-      bulletsCovered++;
-      bulletAnalysis.push({
-        goal,
-        addressed: true,
-        status: 'complete',
-        feedback: `Objective #${idx + 1} Complete: Addressed "${goal}".`,
-      });
-      continue;
-    }
-    const hasMatch = goalWords.some(
-      (gw) => studentWordSet.has(gw) || (gw.length >= 5 && studentStems.has(gw.slice(0, 5)))
-    );
+    const matches = new Set(goalWords.filter(
+      gw => studentWordSet.has(gw) || (gw.length >= 5 && studentStems.has(gw.slice(0, 5)))
+    ));
+    const missingDetail = missingMeetingDetail(goal, studentText);
+    const hasMatch = !missingDetail && matches.size >= 2;
     if (hasMatch) {
       bulletsCovered++;
       bulletAnalysis.push({
         goal,
         addressed: true,
         status: 'complete',
-        feedback: `Objective #${idx + 1} Complete: Addressed "${goal}".`,
+        feedback: `Objective #${idx + 1} Likely addressed based on keyword overlap. Check the details.`,
       });
     } else {
       bulletAnalysis.push({
         goal,
         addressed: false,
-        status: 'missing',
-        feedback: `Objective #${idx + 1} Incomplete: Make sure to explicitly address "${goal}" with concrete details.`,
+        status: matches.size ? 'partial' : 'missing',
+        feedback: missingDetail || `Check whether your response addresses "${goal}" with concrete details.`,
       });
     }
   }
@@ -746,7 +745,7 @@ export function detectGrammarAndMechanicsErrors(
     type: GrammarErrorItem['type'] = 'grammar'
   ) => {
     // NEVER flag typing/writing mechanics (run-on sentences, missing punctuation, capitalization, sign-off comma) on speech transcripts!
-    if (isSpeakingTask && type === 'mechanics') return;
+    if (isSpeakingTask && (type === 'mechanics' || type === 'spelling')) return;
     const cleanOrig = original.trim();
     if (!cleanOrig || seenOriginals.has(cleanOrig.toLowerCase())) return;
     seenOriginals.add(cleanOrig.toLowerCase());
@@ -1748,7 +1747,7 @@ function evaluateListenRepeatLocally(
  * Parses the 4 responses (Q1..Q4) for Speaking Interview regardless of whether
  * studentResponse is passed as an array, an object, or a formatted string.
  */
-function parseSpeakingInterviewResponses(
+export function parseSpeakingInterviewResponses(
   studentResponse: any,
   extra?: any
 ): { slotResponses: string[]; answeredCount: number } {
@@ -1760,7 +1759,7 @@ function parseSpeakingInterviewResponses(
       slots[i] = String(
         typeof item === 'string'
           ? item
-          : item?.studentResponse ?? item?.response ?? item?.answer ?? item?.text ?? ''
+          : item?.studentResponse ?? item?.transcript ?? item?.response ?? item?.answer ?? item?.text ?? ''
       ).trim();
     }
   } else if (Array.isArray(extra?.submissionData)) {
@@ -1769,7 +1768,7 @@ function parseSpeakingInterviewResponses(
       slots[i] = String(
         typeof item === 'string'
           ? item
-          : item?.studentResponse ?? item?.response ?? item?.answer ?? ''
+          : item?.studentResponse ?? item?.transcript ?? item?.response ?? item?.answer ?? ''
       ).trim();
     }
   } else if (studentResponse && typeof studentResponse === 'object') {
@@ -1777,7 +1776,7 @@ function parseSpeakingInterviewResponses(
     if (Array.isArray(arr)) {
       for (let i = 0; i < Math.min(4, arr.length); i++) {
         const it = arr[i];
-        slots[i] = String(typeof it === 'string' ? it : it?.studentResponse ?? it?.response ?? it ?? '').trim();
+        slots[i] = String(typeof it === 'string' ? it : it?.studentResponse ?? it?.transcript ?? it?.response ?? it?.answer ?? '').trim();
       }
     } else if (typeof studentResponse.response === 'string' || typeof studentResponse.text === 'string') {
       const str = String(studentResponse.response || studentResponse.text || '').trim();
@@ -1816,30 +1815,13 @@ function parseSpeakingInterviewResponses(
             slots[i] = paragraphs[i];
           }
         } else {
-          const words = tokenizeWords(raw);
-          if (words.length >= 180) {
-            const quarter = Math.ceil(words.length / 4);
-            for (let i = 0; i < 4; i++) {
-              slots[i] = words.slice(i * quarter, (i + 1) * quarter).join(' ');
-            }
-          } else if (words.length >= 120) {
-            const third = Math.ceil(words.length / 3);
-            for (let i = 0; i < 3; i++) {
-              slots[i] = words.slice(i * third, (i + 1) * third).join(' ');
-            }
-          } else if (words.length >= 75) {
-            const half = Math.ceil(words.length / 2);
-            slots[0] = words.slice(0, half).join(' ');
-            slots[1] = words.slice(half).join(' ');
-          } else {
-            slots[0] = raw;
-          }
+          slots[0] = raw;
         }
       }
     }
   }
 
-  const answeredCount = slots.filter((s) => tokenizeWords(s).length >= 3).length;
+  const answeredCount = slots.filter((s) => tokenizeWords(s).length > 0).length;
   return { slotResponses: slots, answeredCount };
 }
 
@@ -1905,7 +1887,7 @@ export function evaluateLocally(
       .map((it) =>
         typeof it === 'string'
           ? it
-          : it?.studentResponse || it?.response || it?.answer || it?.text || ''
+          : it?.studentResponse || it?.transcript || it?.response || it?.answer || it?.text || ''
       )
       .filter(Boolean)
       .join('\n\n')
@@ -1927,9 +1909,12 @@ export function evaluateLocally(
     }
   }
 
+  if (canonicalType === 'speaking-interview') {
+    cleanText = parseSpeakingInterviewResponses(studentResponse, extra).slotResponses.join(' ').trim();
+  }
   const bodyOnlyText =
     canonicalType === 'write-email'
-      ? cleanText.replace(/^Subject:[^\n]*\n*/i, '').trim() || cleanText
+      ? cleanText.replace(/^Subject:[^\n]*\n*/i, '').trim()
       : cleanText;
 
   const words = tokenizeWords(bodyOnlyText);
@@ -1966,7 +1951,8 @@ export function evaluateLocally(
     relevance.matchedKeywordCount === 0;
 
   // 3. Dynamic Grammar, Spelling, Capitalization & Wording Detection
-  const corrections = detectGrammarAndMechanicsErrors(bodyOnlyText, promptData, extra);
+  const gradingContext = { ...extra, isSpeakingTask: canonicalType === 'speaking-interview' };
+  const corrections = detectGrammarAndMechanicsErrors(bodyOnlyText, promptData, gradingContext);
   const hardErrors = corrections.filter((c) => c.type !== 'wording');
   const wordingItems = corrections.filter((c) => c.type === 'wording');
   const grammarErrorPenalty = Math.min(55, hardErrors.length * 8 + wordingItems.length * 3);
@@ -2034,7 +2020,7 @@ export function evaluateLocally(
     for (let i = 0; i < 4; i++) {
       const resp = parsedInterview.slotResponses[i];
       const respWords = tokenizeWords(resp);
-      if (respWords.length < 3) {
+      if (respWords.length === 0) {
         slotScores6.push(0);
         continue;
       }
@@ -2052,7 +2038,7 @@ export function evaluateLocally(
       if (hasTrans && hasComplex && respWords.length >= 45) {
         slotBand = Math.min(6.0, slotBand + 0.5);
       }
-      const slotErrors = detectGrammarAndMechanicsErrors(resp, promptData, extra);
+      const slotErrors = detectGrammarAndMechanicsErrors(resp, promptData, gradingContext);
       if (slotErrors.length >= 2) {
         slotBand = Math.max(1.5, slotBand - 0.5 * Math.min(3, slotErrors.length));
       }
@@ -2141,36 +2127,32 @@ export function evaluateLocally(
     else if (wordCount < 95) scaledScore = Math.min(scaledScore, 24);
   }
 
-  let bandScore6 = convertScaledToBand6(scaledScore);
+  const speaking = canonicalType === 'speaking-interview';
 
   if (canonicalType === 'speaking-interview') {
-    bandScore6 = Math.min(bandScore6, interviewCompletenessCap);
-    scaledScore = Math.round((bandScore6 / 6.0) * 30);
+    scaledScore = Math.min(scaledScore, Math.round(interviewCompletenessCap * 5), Math.round(30 * answeredQuestionsCount / 4));
   }
 
   if (offTopicDetected) {
-    bandScore6 = Math.min(bandScore6, 2.0);
     scaledScore = Math.min(scaledScore, 9);
   }
 
   if (copiedPromptDetected) {
-    bandScore6 = Math.min(bandScore6, 1.5);
     scaledScore = Math.min(scaledScore, 6);
   }
 
   // Enforce realistic Grammar/Spelling/Mechanics error ceiling
   if (hardErrors.length >= 6) {
-    bandScore6 = Math.min(bandScore6, 3.0);
     scaledScore = Math.min(scaledScore, 15);
   } else if (hardErrors.length >= 4) {
-    bandScore6 = Math.min(bandScore6, 3.5);
     scaledScore = Math.min(scaledScore, 17);
   } else if (hardErrors.length >= 2) {
-    bandScore6 = Math.min(bandScore6, 4.5);
     scaledScore = Math.min(scaledScore, 23);
   }
 
-  const rawRubricScore = Number(((bandScore6 / 6.0) * 5.0).toFixed(1));
+  if (!wordCount) scaledScore = 0;
+  const bandScore6 = convertScaledToBand6(scaledScore, speaking ? 'Speaking' : 'Writing');
+  const rawRubricScore = Number((scaledScore / 6).toFixed(1));
 
   const performanceLevel: LocalEvaluationResult['performanceLevel'] =
     bandScore6 >= 5.5
@@ -2268,8 +2250,8 @@ export function evaluateLocally(
     : offTopicDetected
     ? `Score capped at Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}) because the response does not address the specific topic and requirements of the prompt.`
     : canonicalType === 'speaking-interview' && answeredQuestionsCount < 4
-    ? `Evaluated on the 2026 ETS TOEFL Speaking Rubric: Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}). Note: Only ${answeredQuestionsCount} of 4 interview questions were answered, capping the overall band score proportionally (${answeredQuestionsCount}/4).`
-    : `Evaluated on the 2026 ETS TOEFL Rubric: Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}, Task Rubric ${rawRubricScore}/5.0, Scaled ${scaledScore}/30). Your response (${wordCount} words, ${sentenceCount} sentences) ${
+    ? `Transcript practice estimate: Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}). Note: Only ${answeredQuestionsCount} of 4 interview questions were answered, capping the overall band score proportionally (${answeredQuestionsCount}/4).`
+    : `Local practice estimate: Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}, Task Rubric ${rawRubricScore}/5.0, Scaled ${scaledScore}/30). Your response (${wordCount} words, ${sentenceCount} sentences) ${
         hardErrors.length > 0
           ? `contains ${hardErrors.length} spelling/grammar/mechanics issue(s) and ${wordingItems.length} register upgrade opportunity(ies)`
           : 'demonstrates clean mechanical control'
@@ -2486,11 +2468,11 @@ export function evaluateLocally(
       displayScore: `${devScore5.toFixed(1)} / 5.0`,
       feedback:
         canonicalType === 'write-email' && relevance.totalBullets > 0
-          ? `Covered ${relevance.bulletsCovered} of ${relevance.totalBullets} required objectives (${wordCount} words; target 85–130 words).`
+          ? `Keyword matches for ${relevance.bulletsCovered} of ${relevance.totalBullets} required objectives (${wordCount} words; target 85–130 words).`
           : `Developed response with ${wordCount} words across ${sentenceCount} sentence(s).`,
       comment:
         canonicalType === 'write-email' && relevance.totalBullets > 0
-          ? `Covered ${relevance.bulletsCovered} of ${relevance.totalBullets} required objectives (${wordCount} words; target 85–130 words).`
+          ? `Keyword matches for ${relevance.bulletsCovered} of ${relevance.totalBullets} required objectives (${wordCount} words; target 85–130 words).`
           : `Developed response with ${wordCount} words across ${sentenceCount} sentence(s).`,
     },
     {
@@ -2636,13 +2618,6 @@ export function mergeAiAndLocalEvaluation(aiEval: any, localEval: LocalEvaluatio
     : [];
 
   const mergedTopFixes = [...aiTopFixes];
-  if (Array.isArray(localEval.bulletAnalysis)) {
-    for (const b of localEval.bulletAnalysis) {
-      if (!b.addressed && b.feedback && !mergedTopFixes.includes(b.feedback)) {
-        mergedTopFixes.unshift(b.feedback);
-      }
-    }
-  }
 
   const validCriteria =
     Array.isArray(aiEval.criteria) && aiEval.criteria.length > 0
@@ -2658,8 +2633,9 @@ export function mergeAiAndLocalEvaluation(aiEval: any, localEval: LocalEvaluatio
   return {
     ...localEval,
     ...aiEval,
+    subScores: aiEval.subScores,
     criteria: validCriteria,
-    bulletAnalysis: aiEval.bulletAnalysis || localEval.bulletAnalysis,
+    bulletAnalysis: aiEval.bulletAnalysis ?? localEval.bulletAnalysis,
     submissionData:
       Array.isArray(localEval.submissionData) && localEval.submissionData.length > 0
         ? localEval.submissionData
@@ -2676,7 +2652,7 @@ export function mergeAiAndLocalEvaluation(aiEval: any, localEval: LocalEvaluatio
     errors: mergedCorrections,
     grammarErrors: mergedCorrections,
     topFixes: mergedTopFixes.slice(0, 4),
-    improvements: mergedTopFixes.length > 0 ? mergedTopFixes : localEval.improvements,
+    improvements: aiEval.improvements ?? mergedTopFixes,
     exemplar: cleanExemplar,
     exemplarResponse: cleanExemplar,
     modelBand6Rewrite: cleanExemplar,

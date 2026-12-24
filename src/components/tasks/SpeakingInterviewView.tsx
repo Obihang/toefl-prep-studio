@@ -488,20 +488,8 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         }
       }
 
-      const scaled = evalData.scaledScore || 24;
-      const band6 =
-        evalData.bandScore6 ??
-        (scaled >= 29
-          ? 6.0
-          : scaled >= 26
-          ? 5.5
-          : scaled >= 23
-          ? 5.0
-          : scaled >= 20
-          ? 4.5
-          : scaled >= 17
-          ? 4.0
-          : 3.5);
+      const scaled = evalData.scaledScore ?? localBaseline.scaledScore;
+      const band6 = evalData.bandScore6 ?? localBaseline.bandScore6;
 
       const formattedTranscript = submissionData
         .map(
@@ -1280,7 +1268,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         <div className="space-y-1">
           <h4 className="text-sm font-semibold text-slate-900">TOEFL Speaking Diagnostic Evaluation</h4>
           <p className="text-xs text-slate-500 mt-0.5">
-            Submit your responses across the 4 interview questions to receive official ETS rubric scores, grammar corrections, and an exemplar response.
+            Submit your responses across the 4 interview questions to receive practice rubric scores, grammar corrections, and an exemplar response.
           </p>
           {!hasAnyStoredApiKey() && onOpenApiKeySettings && (
             <button

@@ -442,7 +442,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
     return acc + (selectedAnswers[idx] === rightAns ? 1 : 0);
   }, 0);
   const scaledScore30 = convertToScaledScore(totalScore, totalItems);
-  const band6Score = convertScaledToBand6(scaledScore30);
+  const band6Score = convertScaledToBand6(scaledScore30, 'Listening');
   const isCurrentCorrect = submitted && selectedIdx === correctAnswerIdx;
   const currentPlayCount = playCounts[currentIndex] || 0;
 

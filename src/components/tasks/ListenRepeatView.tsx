@@ -889,7 +889,7 @@ export const ListenRepeatView: React.FC<Props> = ({
         label="Task Instructions"
         summary={`Listen to ${speakerName} speak 7 sentences → BEEP (0s prep) → repeat aloud (0–5 integer rubric per sentence)`}
       >
-        <strong>Task Guidelines:</strong> You will hear <strong>{speakerName}</strong> speak 7 progressive sentences in a single campus scenario. Click <strong>Hear Prompt</strong> to listen, then repeat each sentence aloud by clicking <strong>Speak</strong> (press <strong>Enter</strong> anytime while recording to immediately stop and transcribe). Each sentence is scored on the official ETS <strong>0–5 integer rubric</strong>, and your cumulative session score (out of 35) maps to your TOEFL iBT Speaking Band Score (1.0–6.0).
+        <strong>Task Guidelines:</strong> You will hear <strong>{speakerName}</strong> speak 7 progressive sentences in a single campus scenario. Click <strong>Hear Prompt</strong> to listen, then repeat each sentence aloud by clicking <strong>Speak</strong> (press <strong>Enter</strong> anytime while recording to immediately stop and transcribe). Transcript matching estimates each sentence on a 0–5 scale. The practice band is approximate (1.0–6.0).
         <span className="block mt-1.5 text-teal-700 font-medium">
           💡 Numbers and spoken times (e.g. <em>10:00</em> and <em>ten o'clock</em>, or <em>lab</em> and <em>laboratory</em>) are automatically recognized and matched.
         </span>
@@ -1291,7 +1291,7 @@ export const ListenRepeatView: React.FC<Props> = ({
                           Accuracy: <strong className="font-mono text-slate-900 text-sm">{state.scorePercent}%</strong>
                         </span>
                         <span className="text-xs font-mono font-bold text-teal-900 bg-teal-50 px-2.5 py-0.5 rounded-md border border-teal-200">
-                          ETS Sentence Score: {itemScore5} / 5
+                          Practice score: {itemScore5} / 5
                         </span>
                         <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${itemBadgeClass}`}>
                           {itemDescriptor}
@@ -1425,7 +1425,7 @@ export const ListenRepeatView: React.FC<Props> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700">
-                Official 2026 ETS TOEFL iBT · Cumulative Session Evaluation
+                Listen and Repeat · Transcript practice estimate
               </span>
               <h3 className="text-lg font-bold text-slate-900 mt-0.5">
                 Listen & Repeat Session Result ({sessionSummary.completedSentences} / {sessionSummary.totalSentences} Sentences Completed)
@@ -1468,7 +1468,7 @@ export const ListenRepeatView: React.FC<Props> = ({
               <div className="text-lg font-bold font-mono text-slate-900 mt-0.5">
                 {sessionSummary.scaledScore30} / 30
               </div>
-              <div className="text-[11px] text-slate-500">ETS 0–30 Speaking Scale</div>
+              <div className="text-[11px] text-slate-500">Practice scale</div>
             </div>
 
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">

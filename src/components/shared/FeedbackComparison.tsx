@@ -231,10 +231,10 @@ export const FeedbackComparison: React.FC<Props> = ({
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-              Mandatory Prompt Objectives Verification ({safeBullets.filter((b) => b.addressed).length}/{safeBullets.length} Complete)
+              Prompt checklist ({safeBullets.filter((b) => b.addressed).length}/{safeBullets.length} likely met)
             </h4>
             <span className="text-[11px] font-medium text-slate-500">
-              ETS raters verify that all 3 communicative goals are specifically fulfilled
+              Check each detail against your response.
             </span>
           </div>
           <div className="space-y-2">
