@@ -576,7 +576,9 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
                 <th className="py-2.5 px-3">Current State</th>
                 <th className="py-2.5 px-3 text-right">In-Flight</th>
                 <th className="py-2.5 px-3 text-right">Cooldown Left</th>
-                <th className="py-2.5 px-3 text-right">Requests Served (Session)</th>
+                <th className="py-2.5 px-3 text-right">Attempts</th>
+                <th className="py-2.5 px-3 text-right">Succeeded</th>
+                <th className="py-2.5 px-3">Last failure</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -618,9 +620,11 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
                       ? `${item.remainingCooldownSeconds}s`
                       : '—'}
                   </td>
+                  <td className="py-2 px-3 text-right font-mono">{item.attempts}</td>
                   <td className="py-2 px-3 text-right font-mono font-bold text-teal-800">
                     {item.requestsServed}
                   </td>
+                  <td className="py-2 px-3 text-slate-600">{item.lastFailure || '—'}</td>
                 </tr>
               ))}
             </tbody>

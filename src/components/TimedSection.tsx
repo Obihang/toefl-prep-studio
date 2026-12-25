@@ -60,8 +60,26 @@ export function TimedSection({ types, minutes, fetching, enableFetching, queued,
     seen: new Set<string>(), synced: false,
   }).current;
 
-  function finish() {
+  // Timed practice owns one pending request. Next joins it even on a fast skip.
+  const ahead = useRef<{ type: TaskTypeId; promise: Promise<any> } | null>(null);
+  const retryTimer = useRef<number | undefined>(undefined);
+
+  function cancelPending() {
+    window.clearTimeout(retryTimer.current);
+    ahead.current = null;
     run.token++;
+  }
+
+  function prepare(type: TaskTypeId) {
+    if (ahead.current?.type !== type) {
+      const promise = generate(type).catch(() => null);
+      ahead.current = { type, promise };
+    }
+    return ahead.current.promise;
+  }
+
+  function finish() {
+    cancelPending();
     setDone(pausedAt === null && item && item.deadline <= Date.now() ? 'Time’s up' : 'Session finished');
     window.scrollTo(0, 0);
   }
@@ -80,10 +98,10 @@ export function TimedSection({ types, minutes, fetching, enableFetching, queued,
     }
   }
 
-  async function next(allowAI = fetching) {
+  async function next(allowAI = fetching, attempt = 0) {
     if (pausedAt !== null) return;
     const token = ++run.token;
-    if (item) {
+    if (item && attempt === 0) {
       run.remaining = item.deadline - Date.now();
       if (run.remaining <= 0) return finish();
     }
@@ -118,7 +136,7 @@ export function TimedSection({ types, minutes, fetching, enableFetching, queued,
         }
       };
       let choice = find();
-      if (!choice && !run.synced) {
+      if (!choice && !run.synced && !ahead.current && attempt === 0) {
         setStatus('Checking the shared Exam bank…');
         await Promise.race([
           syncCuratedQuestionBank('exam').catch(() => undefined),
@@ -135,11 +153,21 @@ export function TimedSection({ types, minutes, fetching, enableFetching, queued,
           return;
         }
         setStatus('Generating a new task with AI…');
-        const raw = await generate(types[run.cursor]);
+        const raw = await prepare(types[run.cursor]);
         if (token !== run.token) return;
+        ahead.current = null;
         choice = raw && find(raw);
         if (!choice) {
-          setStatus('AI returned no fresh task. Check your practice API settings or quota and retry.');
+          if (attempt < 2) {
+            const seconds = attempt === 0 ? 30 : 60;
+            setStatus(`No fresh task yet. Automatically retrying in ${seconds} seconds (${attempt + 1}/2). Your time is saved.`);
+            retryTimer.current = window.setTimeout(() => {
+              retryTimer.current = undefined;
+              if (token === run.token) void next(true, attempt + 1);
+            }, seconds * 1000);
+          } else {
+            setStatus('Automatic retries paused. Check your practice API settings or quota, then retry.');
+          }
           return;
         }
       }
@@ -154,16 +182,18 @@ export function TimedSection({ types, minutes, fetching, enableFetching, queued,
       }
       run.pausedMs = 0;
       setItem({ type, task, prefetched: Boolean(raw.isPrefetched), deadline: Date.now() + run.remaining });
+      // Only replenish when the section has no usable bank or queued item left.
+      if (allowAI && !find()) void prepare(types[run.cursor]);
     } catch {
       if (token === run.token) setStatus('Could not prepare a fresh task. Check your connection and practice API settings, then retry.');
     } finally {
-      if (token === run.token) setBusy(false);
+      if (token === run.token && retryTimer.current === undefined) setBusy(false);
     }
   }
 
   useEffect(() => {
     void next();
-    return () => { run.token++; };
+    return cancelPending;
   }, []);
 
   useEffect(() => {

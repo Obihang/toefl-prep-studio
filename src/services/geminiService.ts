@@ -25,6 +25,22 @@ import {
 const inFlightCount: Record<string, number> = {};
 const cooldownUntil: Record<string, number> = {};
 const requestsServedCount: Record<string, number> = {};
+const attempts: Record<string, number> = {};
+const lastFailure: Record<string, string> = {};
+
+// Provider errors can contain credentials or question text. Expose only fixed labels.
+function failureLabel(error: any): string {
+  const status = Number(error?.status || error?.statusCode);
+  const message = String(error?.message || '');
+  if (status === 429) return 'Rate limit or quota';
+  if ([401, 403].includes(status)) return 'Access denied';
+  if (status === 402) return 'Billing';
+  if (error?.name === 'AbortError' || /timeout|timed out/i.test(message)) return 'Timeout';
+  if (error instanceof SyntaxError || /invalid question|validation gate|garbled/i.test(message)) return 'Invalid response';
+  if (Number.isInteger(status) && status >= 400 && status < 600) return `HTTP ${status}`;
+  return 'Request failed';
+}
+
 let roundRobinCounter = 0;
 
 export interface ProviderPoolStatusItem {
@@ -36,6 +52,8 @@ export interface ProviderPoolStatusItem {
   inFlightCount: number;
   remainingCooldownSeconds: number;
   requestsServed: number;
+  attempts: number;
+  lastFailure?: string;
 }
 
 const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
@@ -118,6 +136,8 @@ export function getProviderPoolStatus(): ProviderPoolStatusItem[] {
       state,
       inFlightCount: inFlight,
       remainingCooldownSeconds,
+      attempts: attempts[p] || 0,
+      lastFailure: lastFailure[p],
       requestsServed: requestsServedCount[p] || 0,
     };
   });
@@ -225,6 +245,7 @@ export async function executeWithFallback<T>(
       const prov = (
         preferred && preferred !== 'auto' && preferred !== 'custom' ? preferred : 'gemini'
       ) as ModelProvider;
+      attempts[prov] = (attempts[prov] || 0) + 1;
       inFlightCount[prov] = (inFlightCount[prov] || 0) + 1;
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('toefl_pool_status_updated'));
@@ -241,6 +262,9 @@ export async function executeWithFallback<T>(
         ) as ModelProvider;
         requestsServedCount[actualProv] = (requestsServedCount[actualProv] || 0) + 1;
         return res;
+      } catch (error) {
+        lastFailure[prov] = failureLabel(error);
+        throw error;
       } finally {
         clearTimeout(timeoutId);
         inFlightCount[prov] = Math.max(0, (inFlightCount[prov] || 1) - 1);
@@ -313,6 +337,7 @@ export async function executeWithFallback<T>(
     if (Date.now() < (cooldownUntil[provider] || 0)) continue;
     // Synchronously reserve this provider on the VERY FIRST LINE before any await
     // so concurrent workers starting at t=0ms see inFlightCount[provider] === 1 immediately!
+    attempts[provider] = (attempts[provider] || 0) + 1;
     inFlightCount[provider] = (inFlightCount[provider] || 0) + 1;
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('toefl_pool_status_updated'));
@@ -364,6 +389,7 @@ export async function executeWithFallback<T>(
         (requestsServedCount[actualProvider] || 0) + 1;
       return res;
     } catch (err: any) {
+      lastFailure[provider] = failureLabel(err);
       controller.abort();
       if (err?.stopProviderFallback === true || (err?.status === 429 && err?.json?.requestId)) throw err;
       // A malformed review is specific to the answer. Try another reviewer.
