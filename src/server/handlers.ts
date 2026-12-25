@@ -287,6 +287,18 @@ export async function handleTestKeyEndpoint(req: Req, res: Res) {
 }
 
 export async function handleGenerateTaskEndpoint(req: Req, res: Res) {
+  if (req.body?.localStep !== undefined) {
+    const { localStep, taskType, level, topic, coachMode, promptData, draft } = req.body;
+    if (localStep !== 'prepare' && localStep !== 'validate')
+      return res.status(400).json({ success: false, error: 'Unknown generation step.' });
+    try {
+      const data = await handleGenerateTask(taskType, level, topic, { coachMode }, promptData,
+        localStep === 'prepare' ? { step: 'prepare' } : { step: 'validate', draft });
+      return res.status(200).json({ success: true, data });
+    } catch {
+      return res.status(422).json({ success: false, error: 'FreeLLMAPI task failed format validation.' });
+    }
+  }
   try {
     const config = getApiConfig(req.headers, req.body) as any;
     const isStrict = Boolean(config.strictProvider || req.body?.strictProvider);

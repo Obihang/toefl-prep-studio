@@ -909,7 +909,8 @@ export async function handleTestApiKey(options?: ApiCallOptions): Promise<{
   };
 }
 
-export async function handleGenerateTask(taskType: string, level: string, topic: string, options?: ApiCallOptions, promptData?: any) {
+export async function handleGenerateTask(taskType: string, level: string, topic: string, options?: ApiCallOptions, promptData?: any,
+  local?: { step: 'prepare' } | { step: 'validate'; draft: unknown }) {
   const optsObj = typeof options === 'object' && options !== null ? options : {};
   const isCoachMode = Boolean(
     promptData === true ||
@@ -1280,6 +1281,14 @@ Return JSON format: {"title": "Academic Discussion Board", "professorName": "Pro
   const fullPrompt = `${systemInstruction}\n\n${prompt}\n\nIMPORTANT: Return valid JSON matching the schema only. Do not wrap in markdown fences.`;
   const generationTemperature =
     taskType === 'complete-words' || taskType === 'complete_words' ? 0.5 : 0.7;
+
+  // Local generation shares the Studio prompts and schema without calling any provider here.
+  if (local?.step === 'prepare') return { fullPrompt, generationTemperature };
+  if (local?.step === 'validate') {
+    const draft = local.draft;
+    if (!draft || typeof draft !== 'object' || Array.isArray(draft)) throw Error('Invalid draft');
+    return schema.parse(normalizeTask(taskType, { ...draft, coachMode: isCoachMode }));
+  }
 
   // Collect available providers and distribute via round-robin for question generation (high throughput)
   const candidates = collectAvailableProviders(options);

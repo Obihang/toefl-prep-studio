@@ -30,8 +30,7 @@ import {
   getCefrFromBand6,
   getCompletedQuestionIds,
 } from '../utils/scoreTracker';
-import { hasAnyProviderKey } from '../utils/apiKey';
-import { callBackendGenerate } from '../services/geminiService';
+import { callBackendGenerate, canGenerateTask } from '../services/geminiService';
 import { saveVerifiedQuestion } from '../utils/questionBankStorage';
 import { CURATED_MOCK_EXAM_SETS, MockExamSet } from '../utils/mockExamSetsBank';
 import {
@@ -737,7 +736,7 @@ async function getOrGenerateTaskForSlot<T>(
   // Determine if we should generate via AI:
   // 1. If forceFreshAi is true AND user has a provider key
   // 2. OR if unseen candidates in the curated bank are exhausted (unseenCandidates.length === 0) AND user has a provider key
-  const shouldAttemptAi = (forceFreshAi || unseenCandidates.length === 0) && hasAnyProviderKey();
+  const shouldAttemptAi = (forceFreshAi || unseenCandidates.length === 0) && canGenerateTask();
 
   if (shouldAttemptAi) {
     try {
@@ -1899,7 +1898,7 @@ export const ExamEngine: React.FC = () => {
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
                 Available Full-Length Mock Exam Sets ({mockSets.length})
               </h3>
-              {hasAnyProviderKey() && (
+              {canGenerateTask() && (
                 <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
                   <input
                     type="checkbox"

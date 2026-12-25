@@ -20,7 +20,6 @@ import {
   getStoredApiKey,
   setStoredApiKey,
   disconnectAllApiKeys,
-  hasAnyProviderKey,
   ApiProvider,
   PROVIDERS,
   getScholarUsername,
@@ -51,7 +50,7 @@ import {
   syncUserActivityToFirestore,
 } from '../../../utils/questionBankStorage';
 import { isHighQualityTask } from '../../../utils/questionValidator';
-import { callBackendGenerate } from '../../../services/geminiService';
+import { callBackendGenerate, canGenerateTask } from '../../../services/geminiService';
 import { TASK_DEFINITIONS } from '../../../types/taskTypes';
 import { preCacheSectionAudio } from '../../../utils/audioPrewarmer';
 
@@ -388,7 +387,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   }, [currentTaskType]);
 
   const handleBulkSeedBank = async () => {
-    const hasConfiguredKey = hasAnyProviderKey();
+    const hasConfiguredKey = canGenerateTask();
 
     if (!hasConfiguredKey) {
       setDataMessage({

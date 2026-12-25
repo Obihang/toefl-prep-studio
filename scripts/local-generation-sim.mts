@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { handleGenerateTaskEndpoint } from '../src/server/handlers';
+import { callBackendGenerate, canGenerateTask } from '../src/services/geminiService';
+import { setLocalConfig, setLocalGeneration } from '../src/utils/localReview';
+import { makePanelReview } from '../src/utils/panelReview';
+
+const store = new Map<string, string>();
+Object.assign(globalThis, {
+  sessionStorage: { getItem: (k: string) => store.get(k), setItem: (k: string, v: string) => store.set(k,v) },
+  window: new EventTarget(),
+});
+setLocalGeneration(true);
+assert.equal(canGenerateTask(), false);
+await assert.rejects(callBackendGenerate('write-email'), /Reconnect/);
+setLocalConfig({ key: 'dummy-unified', models: ['auto','auto','auto'] });
+assert.equal(canGenerateTask(), true);
+const draft = { title: 'Seminar conflict', recipient: 'Professor Lee',
+  situation: 'The seminar overlaps with a class you are required to attend.',
+  goals: ['Explain the conflict', 'Ask for a recording', 'Suggest another meeting time'] };
+let models: string[] = [];
+let votes: boolean[] = [];
+let calls = 0;
+globalThis.fetch = async (url, init) => {
+  const body = JSON.parse(String(init?.body));
+  assert.ok(!String(init?.body).includes('dummy-unified'));
+  const authorization = new Headers(init?.headers).get('Authorization');
+  if (url === '/api/generate-task') {
+    assert.equal(authorization, null);
+    assert.ok(['prepare','validate'].includes(body.localStep));
+    let status = 200;
+    const res = { status(n: number) { status = n; return this; },
+      json(data: unknown) { return Response.json(data, {status}); } };
+    return await handleGenerateTaskEndpoint({ body } as any, res as any) as any;
+  }
+  assert.equal(url, 'http://127.0.0.1:3011/v1/chat/completions');
+  assert.equal(authorization, 'Bearer dummy-unified');
+  const i = calls++;
+  if (i === 0) assert.match(body.messages[1].content, /recipient/);
+  if (i && models[i-1] === 'fail') return new Response('', {status: 429});
+  const data = !i ? draft : votes[i-1] ? {ok:true} : {issue:'ambiguous'};
+  return Response.json({choices:[{message:{content:JSON.stringify(data)}}]},
+    {headers:{'X-Routed-Via': i ? models[i-1] : 'author'}});
+};
+for (const [routes, answers, expected] of [
+  [['one','two'], [true,true], 3],
+  [['one','one','two'], [true,true,true], 4],
+  [['one','two','three'], [false,true,true], 4],
+  [['fail','two','three'], [false,true,true], 4],
+  [['foo/one','one:free','one'], [true,true,true], 0],
+  [['auto','auto','auto'], [true,true,true], 0],
+  [['one','two','three'], [true,false,false], 0],
+  [['fail','fail','fail'], [], 0],
+] as const) {
+  calls = 0;
+  models = [...routes];
+  votes = [...answers];
+  const result = callBackendGenerate('write-email');
+  if (expected) {
+    assert.equal((await result).data.title, draft.title);
+    assert.equal(calls, expected);
+  } else {
+    await assert.rejects(result, /flagged|incomplete/);
+    assert.equal(calls, 4);
+  }
+}
+const item = { script: 'Where is the exit?', options: ['Red', 'Left', 'Down'], answer: 0 };
+const panel = makePanelReview(async (_, i, input) => {
+  assert.ok(!('answer' in input.questions[0]));
+  return { model: 'model'+i, data: { answers: [{ index: 0, choice: 1, quote: item.script, reason: 'Direction' }] } };
+});
+const repair = await panel('listening-choose-response', item, {key:'',models:['a','b','c']}, true, true);
+assert.equal(repair.status, 'repair');
+assert.equal(repair.corrected.answer, 1);
+assert.equal(store.size, 1);
+console.log('Local generation scenarios passed');

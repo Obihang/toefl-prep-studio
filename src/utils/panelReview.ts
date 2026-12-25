@@ -35,6 +35,7 @@ export function makePanelReview(local: typeof askLocal) {
     content: any,
     config: LocalConfig | null,
     multi: boolean,
+    requireAgreement = false,
   ): Promise<ReviewResult> => {
     if (!config) throw new ReviewUnavailable('Connect FreeLLMAPI to audit questions.');
     const failures: string[] = [];
@@ -58,9 +59,13 @@ export function makePanelReview(local: typeof askLocal) {
       }
     }
     const first = await query(0);
-    if (!first) throw new ReviewUnavailable(failures.join(' '));
-    if (!multi || first.result.status === 'pass' || !first.result.providerUsed) return first.result;
-    votes.push(first);
+    if (!first && !requireAgreement) throw new ReviewUnavailable(failures.join(' '));
+    if (first) {
+      if (!requireAgreement && (!multi || first.result.status === 'pass' || !first.result.providerUsed))
+        return first.result;
+      if (requireAgreement && !first.result.providerUsed) throw new ReviewUnavailable(first.result.reason);
+      votes.push(first);
+    }
     const initialFailures = failures.length;
     for (const slot of [1, 2]) {
       const vote = await query(slot);
@@ -74,7 +79,7 @@ export function makePanelReview(local: typeof askLocal) {
         };
       votes.push(vote);
     }
-    if (failures.length > initialFailures)
+    if (failures.length > initialFailures || (requireAgreement && failures.length))
       throw new ReviewUnavailable(failures.join(' ') + ' Independent review incomplete.');
     return {
       status: 'review',

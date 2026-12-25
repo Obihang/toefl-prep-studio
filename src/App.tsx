@@ -21,10 +21,11 @@ import {
   isValidAcademicTopic,
   AcademicTopic,
 } from './constants/filters';
-import { hasAnyProviderKey, getScholarUsername } from './utils/apiKey';
+import { localGenerationEnabled } from './utils/localReview';
+import { getScholarUsername } from './utils/apiKey';
 import { createTopicRotation, pickPracticeItem } from './utils/examTopics';
 import { normalizeTaskData } from './utils/taskNormalizer';
-import { callBackendGenerate } from './services/geminiService';
+import { callBackendGenerate, canGenerateTask } from './services/geminiService';
 
 function getReportedByMe(): string[] {
   try {
@@ -519,6 +520,12 @@ export default function App() {
   const lastPrefetchTimeRef = useRef(0);
   const prefetchRunIdRef = useRef(0);
   const prefetchBlocked = useRef(false);
+  const [routeVersion, setRouteVersion] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRouteVersion(v => v + 1);
+    window.addEventListener('generationRouteChanged', refresh);
+    return () => window.removeEventListener('generationRouteChanged', refresh);
+  }, []);
   const isSectionPrefetchRunningRef = useRef(false);
   const lastHandledBatchCountRef = useRef(0);
   const lastDebugLogTimeRef = useRef<Record<string, number>>({});
@@ -962,7 +969,7 @@ export default function App() {
         return;
       }
 
-      if (!hasAnyProviderKey()) {
+      if (!canGenerateTask()) {
         isSectionPrefetchRunningRef.current = false;
         setPrefetchProgress({
           current: 0,
@@ -1149,7 +1156,7 @@ export default function App() {
     isSectionPrefetchRunningRef.current = false;
     prefetchBlocked.current = false;
     setPrefetchProgress(prev => ({ ...prev, status: 'idle' }));
-  }, [timed, activeSection, level, topic, practiceMode, enablePrefetching, isMockTest]);
+  }, [routeVersion, timed, activeSection, level, topic, practiceMode, enablePrefetching, isMockTest]);
 
   // Automatically trigger prefetch whenever any tab in the current section has 0 prefetched questions (liveReadyCount < totalInSection)
   // or when the user clicks "+1 More" (prefetchBatchCount increments)
@@ -1190,6 +1197,7 @@ export default function App() {
     practiceMode,
     enablePrefetching,
     prefetchBatchCount,
+    routeVersion,
     timed,
     isMockTest,
     liveReadyCount,
@@ -2428,9 +2436,9 @@ export default function App() {
 
                     {enablePrefetching && (
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {!hasAnyProviderKey() ? (
+                        {!canGenerateTask() ? (
                           <span className="px-2.5 py-2 bg-amber-50 text-amber-800 border border-amber-200 text-xs font-medium rounded-lg whitespace-nowrap">
-                            Key Required for Prefetch
+                            {localGenerationEnabled() ? 'Reconnect FreeLLMAPI in Dev Admin' : 'Key Required for Prefetch'}
                           </span>
                         ) : prefetchProgress.status === 'error' ? (
                           <button type="button" onClick={() => setPrefetchBatchCount(prev => prev + 1)}

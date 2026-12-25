@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { listLocalModels, setLocalConfig, type LocalConfig } from '../../../utils/localReview';
+import { localGenerationEnabled, setLocalGeneration, listLocalModels, setLocalConfig, type LocalConfig } from '../../../utils/localReview';
 type Props = { config: LocalConfig | null; onChange: (c: LocalConfig | null) => void; disabled: boolean };
 export function LocalReviewSettings({ config, onChange, disabled }: Props) {
+  const [route, setRoute] = useState(localGenerationEnabled);
   const [key, setKey] = useState('');
   const [models, setModels] = useState<string[]>([]);
   const [message, setMessage] = useState('');
@@ -9,6 +10,7 @@ export function LocalReviewSettings({ config, onChange, disabled }: Props) {
   function change(c: LocalConfig | null) {
     setLocalConfig(c);
     onChange(c);
+    if (route) window.dispatchEvent(new Event('generationRouteChanged'));
   }
   async function connect() {
     setLoading(true);
@@ -30,6 +32,7 @@ export function LocalReviewSettings({ config, onChange, disabled }: Props) {
     <details className="border rounded-lg p-3">
       <summary className="cursor-pointer font-semibold">
         FreeLLMAPI · {config ? 'Connected for this tab' : 'Required for audits'}
+        {route && ' · Two-model generation enabled'}
       </summary>
       <fieldset className="space-y-2 mt-2" disabled={disabled || loading}>
         <p>
@@ -37,6 +40,18 @@ export function LocalReviewSettings({ config, onChange, disabled }: Props) {
           page memory until disconnect or reload. Failed reviews retry or defer through FreeLLMAPI only.
           Audits never fall back to your Studio practice keys.
         </p>
+        <label className="block rounded border bg-teal-50 p-3">
+          <input type="checkbox" checked={route} onChange={e => {
+            setLocalGeneration(e.target.checked);
+            setRoute(e.target.checked);
+          }} /> Generate new practice questions with FreeLLMAPI only
+          <span className="block text-sm mt-1">
+            Primary drafts the task. Two distinct models must agree before use, including after corrections.
+            The author can also review. Studio formats and validates the draft. Only the local router
+            receives your unified key. This takes at least three model calls per task.
+          </span>
+          {route && !config && <strong>Reconnect to generate. Studio keys stay off for generation.</strong>}
+        </label>
         {config ? (
           <>
             <div className="grid gap-2 md:grid-cols-3">

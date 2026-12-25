@@ -1,6 +1,5 @@
 import { TaskTypeId, TASK_DEFINITIONS } from '../types/taskTypes';
-import { hasAnyProviderKey } from './apiKey';
-import { callBackendGenerate } from '../services/geminiService';
+import { callBackendGenerate, canGenerateTask } from '../services/geminiService';
 import {
   normalizeCompleteWordsTask,
   isCorruptedCompleteWordsTask,
@@ -87,12 +86,12 @@ export async function prefetchQuestions(
   topic: string,
   mode: 'exam' | 'coach' = 'exam'
 ): Promise<PrefetchedItem | null> {
-  if (!hasAnyProviderKey()) {
+  if (!canGenerateTask()) {
     return null;
   }
 
   // Reset circuit breaker when triggered with a valid provider key or after 30s cooldown
-  if (hasAnyProviderKey() || Date.now() - lastFailureTime >= PREFETCH_COOLDOWN_MS) {
+  if (canGenerateTask() || Date.now() - lastFailureTime >= PREFETCH_COOLDOWN_MS) {
     consecutiveFailures = 0;
     circuitBreakerOpen = false;
   }

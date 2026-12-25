@@ -1,3 +1,5 @@
+import { draftLocal, localGenerationEnabled, loadLocalConfig } from '../utils/localReview';
+import { panelReview } from '../utils/panelReview';
 import { checkGeneratedTask } from '../utils/generationReview';
 import {
   GENERATION_MODELS,
@@ -536,6 +538,10 @@ export const OFFICIAL_LISTEN_REPEAT_SPEC = {
   wordCountProgression: '6-7 words (Sentence 1) up to 14-16 words (Sentence 7)',
 } as const;
 
+export function canGenerateTask() {
+  return localGenerationEnabled() ? !!loadLocalConfig() : hasAnyProviderKey();
+}
+
 export async function callBackendGenerate(
   taskType: string,
   level: string = 'intermediate',
@@ -614,7 +620,10 @@ export async function callBackendGenerate(
     : basePromptData;
 
   try {
-    const generated = await executeWithFallback(async (provider, _model, apiKey, signal) => {
+    const localOnly = localGenerationEnabled();
+    const config = localOnly ? loadLocalConfig() : null;
+    if (localOnly && !config) throw Error('Reconnect FreeLLMAPI in Dev Admin to generate questions.');
+    const generate = async (provider: string, apiKey: string, signal?: AbortSignal) => {
       const singleProviderMap = { [provider]: apiKey };
       const options = {
         provider,
@@ -628,7 +637,20 @@ export async function callBackendGenerate(
         ...(optionsObj || {}),
       };
 
-      const res = await safeFetchJson('/api/generate-task', {
+      async function localStep(step: 'prepare' | 'validate', draft?: unknown) {
+        return safeFetchJson('/api/generate-task', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({ localStep: step, taskType, level, topic, coachMode: isCoachMode,
+            promptData: { questionSkillFocus: enrichedPromptData?.questionSkillFocus }, draft }),
+        });
+      }
+      async function generateLocal(active: NonNullable<typeof config>) {
+        const { data } = await localStep('prepare');
+        const draft = await draftLocal(active, data.fullPrompt, data.generationTemperature);
+        return localStep('validate', draft.data);
+      }
+      const res = config ? await generateLocal(config) : await safeFetchJson('/api/generate-task', {
         method: 'POST',
         headers: buildSingleProviderHeaders(provider, apiKey),
         signal,
@@ -698,9 +720,17 @@ export async function callBackendGenerate(
         };
       }
       return res;
-    }, 'generator', 19000); // Two 8s model attempts plus transport time.
+    };
+    const generated = config ? await generate('FreeLLMAPI', '') : await executeWithFallback(
+      (provider, _model, key, signal) => generate(provider, key, signal), 'generator', 19000);
+    if (localOnly !== localGenerationEnabled() || (config && loadLocalConfig() !== config))
+      throw Error('Question generation settings changed. Please retry.');
     // Release the generation provider before requesting a separate review.
-    const data = await checkGeneratedTask(taskType, generated.data);
+    const data = await checkGeneratedTask(taskType, generated.data, config
+      ? (type, candidate) => panelReview(type, candidate, config, true, true)
+      : undefined);
+    if (localOnly !== localGenerationEnabled() || (config && loadLocalConfig() !== config))
+      throw Error('Question generation settings changed. Please retry.');
     return { ...generated, data };
   } catch (err: any) {
     if (err?.fallbackData) {

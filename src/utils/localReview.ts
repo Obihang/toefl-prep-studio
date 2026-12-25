@@ -5,6 +5,15 @@ export type LocalConfig = { key: string; models: [string, string, string] };
 // Kept in this page's memory only. Neither the key nor the routing configuration
 // belongs in the question bank, backup, browser storage or app provider pool.
 let active: LocalConfig | null = null;
+// Persist only the routing choice across reloads. Never silently switch to paid keys.
+const flag = 'toefl_local_generation';
+export function localGenerationEnabled() {
+  return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(flag) === 'on';
+}
+export function setLocalGeneration(enabled: boolean) {
+  sessionStorage.setItem(flag, enabled ? 'on' : 'off');
+  window.dispatchEvent(new Event('generationRouteChanged'));
+}
 export function loadLocalConfig() {
   return active;
 }
@@ -88,15 +97,23 @@ export async function askLocal(
   const prompt = JSON.stringify(input);
   if (!['choices', 'proofread', 'sentences', 'prompt'].includes(input?.mode) || prompt.length > 50000)
     throw failure(400, 'Invalid question review input.');
+  return completion(config, model, instruction, prompt, 0);
+}
+
+export function draftLocal(config: LocalConfig, prompt: string, temperature: number) {
+  return completion(config, config.models[0], 'Create one original practice task. Return JSON only.', prompt, temperature);
+}
+
+async function completion(config: LocalConfig, model: string, system: string, prompt: string, temperature: number) {
   const { json, via } = await request(
     config.key,
     JSON.stringify({
       model,
       messages: [
-        { role: 'system', content: instruction },
+        { role: 'system', content: system },
         { role: 'user', content: prompt },
       ],
-      temperature: 0,
+      temperature,
       stream: false,
     }),
   );
@@ -107,6 +124,6 @@ export async function askLocal(
     const reported = typeof json.model === 'string' ? json.model.trim() : '';
     return { data, model: via || reported || '' };
   } catch {
-    throw new SyntaxError('FreeLLMAPI returned an incomplete or invalid review.');
+    throw new SyntaxError('FreeLLMAPI returned an incomplete or invalid response.');
   }
 }
