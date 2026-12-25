@@ -334,7 +334,7 @@ export const ListenRepeatView: React.FC<Props> = ({
         cleanSentence,
         effGender,
         {
-          rate: 0.9,
+          rate: coachMode ? audioSpeed : 0.9,
           voice: voiceName,
           voiceName,
           gender: effGender,

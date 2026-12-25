@@ -269,22 +269,12 @@ export function stripSpeakerAndFormatting(text: string): string {
   if (!text) return '';
   let cleaned = text.trim();
 
-  // 1. Strip explicit speaker label prefixes (e.g. Speaker A, Student 1, Professor, Narrator, Woman, Man)
+  // Match whole speaker labels only. A time or a sentence containing "student"
+  // or "man" before a colon is spoken content.
   cleaned = cleaned.replace(
-    /^\s*(?:\*\*|__)?\[?\s*(?:Speaker\s*[A-Z0-9]*|Student\s*[A-Z0-9]*|Professor|Prof\.?\s*\w*|Doctor\s*\w*|Dr\.?\s*\w*|Narrator|Man|Woman|Male|Female|Interviewer|Participant|Person\s*[A-Z0-9]*|Faculty|Instructor|Advisor)\s*\]?(?:\s*\([^)]*\))?(?:\*\*|__)?\s*:\s*/gim,
+    /^[ \t]*(?:\*\*|__)?\[?[ \t]*(?:(?:Speaker|Student|Person)(?:[ \t]+[A-Z]|[ \t]*\d+)?|(?:Professor|Prof\.?|Doctor|Dr\.?)(?:[ \t]+[\w'-]+)?|Narrator|Man|Woman|Male|Female|Interviewer|Participant|Faculty|Instructor|Advisor|[AB])[ \t]*\]?(?:[ \t]*\([^)]*\))?(?:\*\*|__)?[ \t]*:(?!\d{2})[ \t]*/gim,
     ''
   );
-
-  // 2. Strip generic [Role]: or **Role**: if colon exists near start
-  cleaned = cleaned.replace(/^\s*(?:\*\*|__)?\[?[A-Za-z0-9\s.]{1,30}\]?(?:\*\*|__)?\s*:\s*/, (match) => {
-    if (
-      /speaker|student|professor|prof|narrator|man|woman|male|female|interviewer|participant|advisor|instructor|dr\.|doctor|person/i.test(match) ||
-      /^[A-Z0-9\s.]+:\s*$/.test(match)
-    ) {
-      return '';
-    }
-    return match;
-  });
 
   // 3. Strip bracketed stage directions e.g. [laughs], [sighs], [applause], [pauses]
   cleaned = cleaned.replace(/\[[^\]]*\]/g, ' ');
@@ -314,13 +304,13 @@ const inFlightTtsPromises = new Map<
 
 /**
  * Splits text into sentence/clause chunks for fast TTS startup:
- * - First chunk is shorter (~110 chars max) so playback starts twice as fast.
- * - Subsequent chunks are up to ~220 chars and pre-fetched while chunk 0 plays.
+ * - Keep most short prompts in a single utterance.
+ * - Prefetch longer chunks during playback to reduce mid-sentence breaks.
  */
 export function chunkTextForTTS(
   text: string,
-  firstChunkMaxLen: number = 110,
-  subsequentMaxLen: number = 220
+  firstChunkMaxLen: number = 240,
+  subsequentMaxLen: number = 360
 ): string[] {
   const cleaned = stripSpeakerAndFormatting(text);
   if (!cleaned) return [];
@@ -328,7 +318,7 @@ export function chunkTextForTTS(
 
   // Split by sentence boundaries first
   const rawSentences = cleaned
-    .split(/(?<=[.!?])\s+/)
+    .split(/(?<=[.!?])(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|[ap]\.m|e\.g|i\.e)\.)\s+/i)
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -346,7 +336,8 @@ export function chunkTextForTTS(
         splitIdx = clauseMatch[0].length;
       } else {
         const lastSpace = slice.lastIndexOf(' ');
-        splitIdx = lastSpace > 30 ? lastSpace : maxLen;
+        splitIdx = lastSpace > 0 ? lastSpace : rem.indexOf(' ', maxLen);
+        if (splitIdx < 0) break; // Keep a single oversized token intact.
       }
       chunks.push(rem.slice(0, splitIdx).trim());
       rem = rem.slice(splitIdx).trim();
@@ -815,52 +806,53 @@ export async function playDecodedSpeech(
     } catch {}
   }
 
-  // Fallback to HTMLAudioElement if Web Audio context is not running
-  if (!ctx || ctx.state !== 'running') {
-    return new Promise<void>((resolve, reject) => {
-      try {
-        const blob = rawBlob || audioBufferToWavBlob(audioBuffer);
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        if (playbackRate !== 1.0) {
-          audio.preservesPitch = false;
-          audio.playbackRate = playbackRate;
-        }
-        activeHtmlAudio = audio;
-        audio.dataset.isBlobUrl = 'true';
-
+  // BufferSource changes pitch with speed. Use native time stretching for
+  // practice speeds and wait for the media clock, including any startup delay.
+  if (!ctx || ctx.state !== 'running' || (playbackRate !== 1 && typeof Audio !== 'undefined')) {
+    const url = URL.createObjectURL(rawBlob || audioBufferToWavBlob(audioBuffer));
+    try {
+      const audio = new Audio(url);
+      audio.defaultPlaybackRate = audio.playbackRate = playbackRate;
+      audio.preservesPitch = true;
+      activeAudioCancel?.();
+      activeHtmlAudio = audio;
+      const completed = await new Promise<boolean>((resolve, reject) => {
         let finished = false;
-        const durationSec = audioBuffer?.duration || 1.5;
-        const timeoutMs = Math.round(durationSec * 1000) + 1500;
-
-        const cleanup = () => {
+        let lastTime = -1;
+        const finish = (ended: boolean, error?: unknown) => {
           if (finished) return;
           finished = true;
-          clearTimeout(safetyTimer);
-          URL.revokeObjectURL(url);
+          clearInterval(watchdog);
+          audio.onended = audio.onerror = null;
           if (activeHtmlAudio === audio) activeHtmlAudio = null;
-          onEnd?.();
-          resolve();
+          if (activeAudioCancel === cancel) activeAudioCancel = null;
+          audio.pause();
+          if (error) reject(error);
+          else resolve(ended);
         };
-
-        const safetyTimer = setTimeout(cleanup, timeoutMs);
-        audio.onended = cleanup;
-        audio.onerror = () => {
-          cleanup();
-          reject(new Error('HTMLAudioElement error during playback'));
-        };
-
-        const playPromise = audio.play();
-        if (playPromise !== undefined) {
-          playPromise.catch((err) => {
-            cleanup();
-            reject(new Error(`HTMLAudioElement play failed: ${err?.message || err}`));
-          });
+        const cancel = () => finish(false);
+        activeAudioCancel = cancel;
+        const watchdog = setInterval(() => {
+          if (audio.ended) finish(true);
+          else if (audio.currentTime === lastTime) finish(false, new Error('Speech playback stalled'));
+          lastTime = audio.currentTime;
+        }, 10000);
+        audio.onended = () => finish(true);
+        audio.onerror = () => finish(false, new Error('Speech playback failed'));
+        try {
+          audio.play().catch(err => finish(false, err));
+        } catch (err) {
+          finish(false, err);
         }
-      } catch (err: any) {
-        reject(new Error(`Fallback audio play error: ${err?.message || err}`));
-      }
-    });
+      });
+      if (completed) onEnd?.();
+      return;
+    } catch (err) {
+      // Some browsers allow an unlocked AudioContext but block new elements.
+      if (ctx?.state !== 'running' || (err as Error)?.name !== 'NotAllowedError') throw err;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   if (activeSourceNode) {
@@ -898,16 +890,15 @@ export async function playDecodedSpeech(
       resolve();
     };
 
-    // Never wait only for onended: resolve after audioBuffer.duration + 1.5 s,
-    // and if the context is still not running report "Audio did not start"
-    const safetyTimer = setTimeout(() => {
-      if (ctx.state !== 'running') {
-        cleanup();
-        reject(new Error('Audio did not start'));
-        return;
-      }
-      cleanup();
-    }, timeoutMs);
+    // The context clock stops during suspension. Wall time alone cannot
+    // establish that the final word has played.
+    const endTime = ctx.currentTime + durationSec;
+    const checkEnd = () => {
+      if (finished) return;
+      if (ctx.currentTime >= endTime) cleanup();
+      else safetyTimer = setTimeout(checkEnd, 1000);
+    };
+    let safetyTimer = setTimeout(checkEnd, timeoutMs);
 
     sourceNode.onended = cleanup;
     try {
@@ -1093,7 +1084,8 @@ export function playAudioDataUri(dataUri: string, isBlobUrl: boolean = false, pl
   isAudioPlayingState = true;
   const audio = new Audio(dataUri);
   if (playbackRate !== 1.0) {
-    audio.preservesPitch = false;
+    audio.preservesPitch = true;
+    audio.defaultPlaybackRate = playbackRate;
     audio.playbackRate = playbackRate;
   }
   audio.dataset.isBlobUrl = isBlobUrl ? 'true' : 'false';
@@ -1216,8 +1208,8 @@ export async function playSpeech(
       return { ok: false, reason: 'Session cancelled or changed', cancelled: true };
     }
 
-    // 2. Chunk text so chunk 0 (~110 chars) starts immediately and subsequent chunks pre-fetch in parallel
-    const chunks = chunkTextForTTS(cleanText, 110, 220);
+    // 2. Chunk text so the first chunk starts immediately and subsequent chunks pre-fetch in parallel
+    const chunks = chunkTextForTTS(cleanText);
     if (chunks.length === 0) return { ok: false, reason: 'Empty text' };
 
     options.onStatus?.('Generating neural voice...');
@@ -1328,7 +1320,7 @@ export async function playSpeech(
 
       if (isAudioPlayingState && currentDialogueSessionId === currentSession) {
         options.onStart?.();
-        await speakScriptLineFallback(cleanText, finalPitch, voiceObj, finalRate);
+        await speakScriptLineFallback(cleanText, finalPitch, voiceObj, options.rate ?? finalRate);
         options.onEnd?.();
         return { ok: true };
       }
@@ -1472,7 +1464,7 @@ function speakScriptLineFallback(
     };
 
     // Safety timeout in case browser speech synthesis hangs
-    const maxDuration = Math.max(3500, cleanText.length * 100);
+    const maxDuration = Math.max(6000, cleanText.length * 140 / Math.max(0.5, rate));
     safetyTimer = setTimeout(() => cleanup(true, new Error('Browser speech synthesis timeout')), maxDuration);
 
     const startSpeech = async () => {

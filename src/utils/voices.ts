@@ -102,7 +102,7 @@ export function parseDialogueLine(line: string): ParsedDialogueLine {
   const raw = line.trim();
 
   const match = raw.match(
-    /^\s*(?:\*\*|__)?\[?\s*([A-Z][a-zA-Z0-9.\s'-]{0,28}?)(?:\s*\(([^)]+)\))?\s*\]?(?:\*\*|__)?\s*:\s*(.+)$/i
+    /^\s*(?:\*\*|__)?\[?\s*([A-Z][a-zA-Z0-9.\s'-]{0,28}?)(?:\s*\(([^)]+)\))?\s*\]?(?:\*\*|__)?\s*(?!(?<=\d):\d{2}):\s*(.+)$/i
   );
 
   if (match) {
