@@ -254,26 +254,11 @@ export async function executeWithFallback<T>(
 
   const now = Date.now();
 
-  // If ALL configured providers are in cooldown, un-sideline the one with min cooldown
-  const allInCooldown = configuredProviders.every((p) => now < (cooldownUntil[p] || 0));
-  if (allInCooldown) {
-    let minP = configuredProviders[0];
-    let minUntil = cooldownUntil[minP] || Infinity;
-    for (const p of configuredProviders) {
-      if ((cooldownUntil[p] || 0) < minUntil) {
-        minUntil = cooldownUntil[p] || 0;
-        minP = p;
-      }
-    }
-    cooldownUntil[minP] = 0;
+  const healthyProviders = configuredProviders.filter(p => now >= (cooldownUntil[p] || 0));
+  if (!healthyProviders.length) {
+    const seconds = Math.ceil((Math.min(...configuredProviders.map(p => cooldownUntil[p])) - now) / 1000);
+    throw new Error(`All providers are cooling down. Try again in ${seconds} seconds.`);
   }
-
-  const healthyProviders = configuredProviders.filter(
-    (p) => Date.now() >= (cooldownUntil[p] || 0)
-  );
-  const cooledDownProviders = configuredProviders.filter(
-    (p) => Date.now() < (cooldownUntil[p] || 0)
-  );
 
   // Advance round-robin cursor synchronously before any await
   const baseHealthyOrder = [...healthyProviders];
@@ -302,7 +287,7 @@ export async function executeWithFallback<T>(
     return idxA - idxB;
   });
 
-  const orderedCandidates = [...healthyProviders, ...cooledDownProviders];
+  const orderedCandidates = [...healthyProviders];
   let lastError: any = null;
 
   for (let i = 0; i < orderedCandidates.length; i++) {
@@ -325,6 +310,7 @@ export async function executeWithFallback<T>(
     }
 
     const provider = orderedCandidates[i];
+    if (Date.now() < (cooldownUntil[provider] || 0)) continue;
     // Synchronously reserve this provider on the VERY FIRST LINE before any await
     // so concurrent workers starting at t=0ms see inFlightCount[provider] === 1 immediately!
     inFlightCount[provider] = (inFlightCount[provider] || 0) + 1;
@@ -373,13 +359,18 @@ export async function executeWithFallback<T>(
         (res as any)?.providerUsed ||
         provider
       ) as ModelProvider;
-      cooldownUntil[actualProvider] = 0;
+      // A concurrent failure may have put this provider into cooldown.
       requestsServedCount[actualProvider] =
         (requestsServedCount[actualProvider] || 0) + 1;
       return res;
     } catch (err: any) {
       controller.abort();
-      if (err?.stopProviderFallback === true) throw err;
+      if (err?.stopProviderFallback === true || (err?.status === 429 && err?.json?.requestId)) throw err;
+      // A malformed review is specific to the answer. Try another reviewer.
+      if (err instanceof SyntaxError) {
+        lastError = err;
+        continue;
+      }
       lastError = err;
       const status = err?.status || err?.statusCode || 0;
       const msg = (err?.message || String(err)).toLowerCase();

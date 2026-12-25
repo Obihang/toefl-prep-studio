@@ -24,7 +24,7 @@ import {
 import { hasAnyProviderKey, getScholarUsername } from './utils/apiKey';
 import { createTopicRotation, pickPracticeItem } from './utils/examTopics';
 import { normalizeTaskData } from './utils/taskNormalizer';
-import { runWithDynamicKeyPool, callBackendGenerate } from './services/geminiService';
+import { callBackendGenerate } from './services/geminiService';
 
 function getReportedByMe(): string[] {
   try {
@@ -518,6 +518,7 @@ export default function App() {
   const [rateLimitPauseState, setRateLimitPauseState] = useState<{ kind: 'per-minute' | 'per-day' | 'unknown'; resumeAt: number; retryAfterSeconds: number } | null>(null);
   const lastPrefetchTimeRef = useRef(0);
   const prefetchRunIdRef = useRef(0);
+  const prefetchBlocked = useRef(false);
   const isSectionPrefetchRunningRef = useRef(false);
   const lastHandledBatchCountRef = useRef(0);
   const lastDebugLogTimeRef = useRef<Record<string, number>>({});
@@ -972,8 +973,8 @@ export default function App() {
         return;
       }
 
-      // Avoid duplicate concurrent runs unless explicitly forced via +1 More
-      if (isSectionPrefetchRunningRef.current && !forceExtraForActiveTask) {
+      // Only a deliberate retry or a new section/filter may restart a failed batch.
+      if (isSectionPrefetchRunningRef.current || (prefetchBlocked.current && !forceExtraForActiveTask)) {
         return;
       }
 
@@ -1008,6 +1009,7 @@ export default function App() {
         return;
       }
 
+      prefetchBlocked.current = false;
       const runId = ++prefetchRunIdRef.current;
       isSectionPrefetchRunningRef.current = true;
 
@@ -1043,24 +1045,6 @@ export default function App() {
             );
           } catch {
             json = null;
-          }
-
-          if (prefetchRunIdRef.current !== runId) return;
-
-          // Retry once after 1500ms if first attempt failed or returned fallback
-          if (!json || !json.success || !json.data || json.data.isFallback) {
-            await new Promise((res) => setTimeout(res, 1500));
-            if (prefetchRunIdRef.current !== runId) return;
-            try {
-              json = await callBackendGenerate(
-                taskToFetch,
-                concreteLevel,
-                concreteTopic,
-                targetMode === 'coach'
-              );
-            } catch {
-              json = null;
-            }
           }
 
           if (prefetchRunIdRef.current !== runId) return;
@@ -1122,16 +1106,21 @@ export default function App() {
                 }
               })
               .catch(() => {});
+            return true;
           }
         });
 
-        await runWithDynamicKeyPool(fetchJobs);
+        // A single generation can already try every key and request a review.
+        for (const job of fetchJobs) {
+          if (prefetchRunIdRef.current !== runId || !(await job())) break;
+        }
       } catch (err) {
         console.warn('Section prefetch failed:', err);
       } finally {
         if (prefetchRunIdRef.current === runId) {
           isSectionPrefetchRunningRef.current = false;
           const finalReady = computeLiveReadyFromRef();
+          prefetchBlocked.current = finalReady < totalInSection;
           setPrefetchProgress({
             current: finalReady,
             total: totalInSection,
@@ -1158,7 +1147,9 @@ export default function App() {
   useEffect(() => {
     prefetchRunIdRef.current++;
     isSectionPrefetchRunningRef.current = false;
-  }, [timed, activeSection, level, topic, practiceMode, enablePrefetching]);
+    prefetchBlocked.current = false;
+    setPrefetchProgress(prev => ({ ...prev, status: 'idle' }));
+  }, [timed, activeSection, level, topic, practiceMode, enablePrefetching, isMockTest]);
 
   // Automatically trigger prefetch whenever any tab in the current section has 0 prefetched questions (liveReadyCount < totalInSection)
   // or when the user clicks "+1 More" (prefetchBatchCount increments)
@@ -1175,10 +1166,10 @@ export default function App() {
     }
 
     if (liveReadyCount < totalInSection) {
-      const delayMs = prefetchProgress.status === 'error' ? 4000 : 250;
+      if (prefetchBlocked.current || prefetchProgress.status === 'running') return;
       const timer = setTimeout(() => {
         runCurrentTaskPrefetch(false);
-      }, delayMs);
+      }, 250);
       return () => clearTimeout(timer);
     } else if (prefetchProgress.status !== 'running') {
       setPrefetchProgress((prev) =>
@@ -2441,20 +2432,17 @@ export default function App() {
                           <span className="px-2.5 py-2 bg-amber-50 text-amber-800 border border-amber-200 text-xs font-medium rounded-lg whitespace-nowrap">
                             Key Required for Prefetch
                           </span>
+                        ) : prefetchProgress.status === 'error' ? (
+                          <button type="button" onClick={() => setPrefetchBatchCount(prev => prev + 1)}
+                            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                            Prefetch paused · {liveReadyCount}/{totalInSection} ready · Retry
+                          </button>
                         ) : prefetchProgress.status === 'running' || liveReadyCount < totalInSection ? (
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span className="flex items-center gap-1.5 px-2.5 py-2 bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold rounded-lg whitespace-nowrap">
                               <span className="animate-spin inline-block w-3 h-3 border-2 border-teal-600 border-t-transparent rounded-full"></span>
                               <span>⏳ Prefetching {liveReadyCount}/{totalInSection}...</span>
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => setPrefetchBatchCount((prev) => prev + 1)}
-                              className="px-2.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs"
-                              title={`Prefetch +1 more question for ${activeSection}`}
-                            >
-                              <span>↻ +1 More</span>
-                            </button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5 shrink-0">

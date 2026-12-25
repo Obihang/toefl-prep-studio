@@ -108,6 +108,9 @@ async function test() {
           !e.message.includes('private detail'),
       );
       const pool = await import('../src/services/geminiService');
+      let retries = 0;
+      await assert.rejects(pool.executeWithFallback(async () => ++retries), /cooling down/);
+      assert.equal(retries, 0);
       pool.resetAllProviderCooldowns();
       calls = 0;
       global.fetch = async () => {
