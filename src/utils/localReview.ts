@@ -102,8 +102,19 @@ export async function askLocal(
   return completion(config, model, instruction, prompt, 0);
 }
 
-export function draftLocal(config: LocalConfig, prompt: string, temperature: number) {
-  return completion(config, config.models[0], 'Create one original practice task. Return JSON only.', prompt, temperature);
+export async function draftLocal(config: LocalConfig, prompt: string, temperature: number) {
+  const draft = (model: string) =>
+    completion(config, model, 'Create one original practice task. Return JSON only.', prompt, temperature);
+  const primary = config.models[0];
+  try {
+    return await draft(primary);
+  } catch (error: any) {
+    // One retry through the same bridge. Never retry quota or credential errors.
+    const transient = [408, 502, 503, 504].includes(error?.status) || error instanceof SyntaxError;
+    if (!transient || config !== active || !localGenerationEnabled()) throw error;
+    const alternatives = config.availableModels?.filter(id => id !== 'auto' && id !== primary) ?? [];
+    return draft(alternatives.find(id => id.endsWith('gpt-oss-20b')) ?? alternatives[0] ?? 'auto');
+  }
 }
 
 async function completion(config: LocalConfig, model: string, system: string, prompt: string, temperature: number) {

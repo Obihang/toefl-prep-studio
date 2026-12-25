@@ -184,6 +184,7 @@ export function getCompletedQuestionIds(): string[] {
           if (item?.taskTitle && typeof item.taskTitle === 'string') {
             list.push(item.taskTitle.trim().toLowerCase());
           }
+          if (typeof item?.questionDocId === 'string') list.push(item.questionDocId.trim());
           if (item?.questionId && typeof item.questionId === 'string') {
             list.push(item.questionId.trim());
           }
@@ -214,6 +215,8 @@ export function markQuestionCompleted(questionOrId: any, optionalTitle?: string)
       const candidates = [
         questionOrId.id,
         questionOrId.questionDocId,
+        questionOrId.data?.questionDocId,
+        questionOrId.content?.questionDocId,
         questionOrId.data?.id,
         questionOrId.content?.id,
         questionOrId.title,
@@ -251,25 +254,14 @@ export function isQuestionCompleted(question: any, completedIds?: string[] | Set
     return Boolean(trimmed && (set.has(trimmed) || set.has(trimmed.toLowerCase())));
   }
 
-  const candidates = [
-    question.id,
-    question.questionDocId,
-    question.data?.id,
-    question.content?.id,
-    question.title,
-    question.taskTitle,
-    question.data?.title,
-    question.content?.title,
-  ];
-  for (const c of candidates) {
-    if (typeof c === 'string' && c.trim()) {
-      const trimmed = c.trim();
-      if (set.has(trimmed) || set.has(trimmed.toLowerCase())) {
-        return true;
-      }
-    }
-  }
-  return false;
+  // A shared title (especially on seeded interviews) does not identify a submission.
+  const ids = [question.id, question.questionDocId, question.data?.id, question.content?.id,
+    question.data?.questionDocId, question.content?.questionDocId]
+    .filter(id => typeof id === 'string' && id.trim());
+  if (ids.length) return ids.some(id => set.has(id.trim()));
+
+  return [question.title, question.taskTitle, question.data?.title, question.content?.title]
+    .some(title => typeof title === 'string' && isQuestionCompleted(title, set));
 }
 
 export async function savePracticeRecord(

@@ -53,8 +53,8 @@ export function createBridge(request = fetch) {
       }
       const data = reply.ok ? await reply.text() : '{}';
       res.writeHead(reply.status, { 'content-type': 'application/json' }).end(data);
-    } catch {
-      res.writeHead(502).end('{}');
+    } catch (error) {
+      res.writeHead(error?.name === 'TimeoutError' ? 504 : 502).end('{}');
     }
   });
 }

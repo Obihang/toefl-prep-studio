@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { handleGenerateTaskEndpoint } from '../src/server/handlers';
 import { callBackendGenerate, canGenerateTask } from '../src/services/geminiService';
-import { setLocalConfig, setLocalGeneration } from '../src/utils/localReview';
+import { draftLocal, loadLocalConfig, setLocalConfig, setLocalGeneration } from '../src/utils/localReview';
 import { makePanelReview } from '../src/utils/panelReview';
 
 const store = new Map<string, string>();
@@ -75,6 +75,24 @@ for (let n=0; n<5; n++) {
   calls = 0;
   assert.equal((await callBackendGenerate('speaking-interview')).data.questions.length, 4);
   assert.equal(calls, 3);
+}
+const config = loadLocalConfig()!;
+for (const status of [502, 504, 429, 401]) {
+  const attempted: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, 'http://127.0.0.1:3011/v1/chat/completions');
+    attempted.push(JSON.parse(String(init?.body)).model);
+    if (attempted.length === 1) return new Response('', {status});
+    return Response.json({choices:[{message:{content:JSON.stringify(draft)}}]});
+  };
+  const result = draftLocal(config, 'Interview', 0.5);
+  if (status >= 500) {
+    assert.equal((await result).data.title, draft.title);
+    assert.deepEqual(attempted, ['auto', 'foo/one:free']);
+  } else {
+    await assert.rejects(result, {status});
+    assert.deepEqual(attempted, ['auto']);
+  }
 }
 const item = { script: 'Where is the exit?', options: ['Red', 'Left', 'Down'], answer: 0 };
 const panel = makePanelReview(async (_, i, input) => {

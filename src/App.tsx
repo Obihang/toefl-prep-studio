@@ -294,7 +294,7 @@ export default function App() {
   }, []);
 
   // Curated question bank sync state across all 12 task types
-  const [bankStats, setBankStats] = useState<{
+  const [, setBankStats] = useState<{
     totalQuestions: number;
     totalCurated: number;
     countsPerTaskType: Record<string, number>;
@@ -1409,7 +1409,7 @@ export default function App() {
       }
       setGenerationError(
         rawMsg && !rawMsg.toLowerCase().includes('unknown')
-          ? `AI notice: ${rawMsg}. Showing an authentic curated question instead.`
+          ? `AI notice: ${rawMsg.trim().replace(/[.]+$/, '')}. Showing a question from the bank.`
           : "AI service rate limit reached or model busy. Practicing with an authentic ETS TOEFL curated question."
       );
       handleNextCurated(currentTaskType);
@@ -2403,7 +2403,7 @@ export default function App() {
 
                   {(() => {
                     const loadedAllForSection = getLoadedCuratedTasks(currentTaskType, 'all', 'all', practiceMode);
-                    const sectionTotalCount = bankStats?.countsPerTaskType?.[currentTaskType] || loadedAllForSection.length || (practiceMode === 'coach' ? 2 : 10);
+                    const sectionTotalCount = loadedAllForSection.length;
                     const exactFilterMatches = getFilteredBankTasks(currentTaskType, level, topic, practiceMode);
                     const poolForPracticed = exactFilterMatches.length > 0 ? exactFilterMatches : loadedAllForSection;
                     const completedSet = new Set(completedQuestionIds);

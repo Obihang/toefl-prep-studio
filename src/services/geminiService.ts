@@ -43,6 +43,8 @@ export function generationFailureHint(error: any) {
   if (/reconnect/i.test(detail)) return 'Reconnect FreeLLMAPI.';
   if (/401|403|unauthorized/i.test(detail)) return 'Check the selected API key.';
   if (/quota|cooling|429|rate limit/i.test(detail)) return 'Rate limit or quota reached.';
+  if (/504|502|503/.test(detail)) return 'Gateway unavailable or timed out. Try a faster model.';
+  if (/invalid response/i.test(detail)) return 'The model returned an invalid response.';
   if (/timeout|timed out|connection|failed to fetch/i.test(detail)) return 'Check the connection or try a faster model.';
   if (/flagged/i.test(detail)) return 'Reviewers flagged the question.';
   if (/incomplete|two different/i.test(detail)) return 'Choose two different working review models.';

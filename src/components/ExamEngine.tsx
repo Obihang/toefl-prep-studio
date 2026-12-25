@@ -29,6 +29,7 @@ import {
   convertScaledToBand6,
   getCefrFromBand6,
   getCompletedQuestionIds,
+  isQuestionCompleted,
 } from '../utils/scoreTracker';
 import { callBackendGenerate, canGenerateTask } from '../services/geminiService';
 import { saveVerifiedQuestion } from '../utils/questionBankStorage';
@@ -643,17 +644,6 @@ export function getAllHistoricallySeenQuestionIds(): Set<string> {
   return set;
 }
 
-function isItemHistoricallySeen(item: any, seenSet: Set<string>): boolean {
-  if (!item || seenSet.size === 0) return false;
-  const id = item.id ? String(item.id).trim() : '';
-  const docId = item.questionDocId ? String(item.questionDocId).trim() : '';
-  const title = item.title ? String(item.title).trim() : '';
-  if (id && (seenSet.has(id) || seenSet.has(id.toLowerCase()))) return true;
-  if (docId && (seenSet.has(docId) || seenSet.has(docId.toLowerCase()))) return true;
-  if (title && (seenSet.has(title) || seenSet.has(title.toLowerCase()))) return true;
-  return false;
-}
-
 /**
  * Selects a question from the curated bank or fallback list while:
  * 1. Filtering out any question ID already in `usedQuestionIds` so Module 2 NEVER repeats Module 1
@@ -681,7 +671,7 @@ function pickFromBankOrFallback<T>(
 
   // Safeguard 2: Prioritize questions unseen in section practice or past mock exams!
   const seenSet = historicallySeenIds || getAllHistoricallySeenQuestionIds();
-  const unseenCandidates = sessionPool.filter((item) => !isItemHistoricallySeen(item, seenSet));
+  const unseenCandidates = sessionPool.filter((item) => !isQuestionCompleted(item, seenSet));
 
   // Prioritize unseen questions first, only falling back if all questions have been seen
   const candidatePool = unseenCandidates.length > 0 ? unseenCandidates : sessionPool;
@@ -731,7 +721,7 @@ async function getOrGenerateTaskForSlot<T>(
     return key ? !usedQuestionIds.has(key) : true;
   });
   const sessionPool = sessionUnused.length > 0 ? sessionUnused : rawPool;
-  const unseenCandidates = sessionPool.filter((item) => !isItemHistoricallySeen(item, seenIds));
+  const unseenCandidates = sessionPool.filter((item) => !isQuestionCompleted(item, seenIds));
 
   // Determine if we should generate via AI:
   // 1. If forceFreshAi is true AND user has a provider key

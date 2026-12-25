@@ -6,6 +6,8 @@ test('restrict local routes, forward only review data and expose model identity'
   const calls = [];
   const server = createBridge(async (url, init) => {
     calls.push({ url, ...init });
+    if (calls.length === 3) throw new DOMException('Timeout', 'TimeoutError');
+    if (calls.length === 4) throw new Error('Unavailable');
     return new Response('{}', { headers: { 'X-Routed-Via': 'test/example' } });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -42,6 +44,8 @@ test('restrict local routes, forward only review data and expose model identity'
   assert.equal(calls.length, 0);
   assert.equal((await send('/v1/models')).statusCode, 200);
   const res = await send('/v1/chat/completions', 'POST');
+  assert.equal((await send('/v1/chat/completions', 'POST')).statusCode, 504);
+  assert.equal((await send('/v1/chat/completions', 'POST')).statusCode, 502);
   assert.equal(res.headers['x-routed-via'], 'test/example');
   assert.equal(calls[1].url, 'http://127.0.0.1:3001/v1/chat/completions');
   assert.equal(calls[1].headers.cookie, undefined);
