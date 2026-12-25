@@ -1640,7 +1640,7 @@ export function normalizeTaskContent(taskType: string, rawTask: any): any {
           return {
             id: q?.id,
             question: qText,
-            prepTimeSeconds: Number(q?.prepTimeSeconds) || 15,
+            prepTimeSeconds: q?.prepTimeSeconds === 0 ? 0 : Number(q?.prepTimeSeconds) || 15,
             responseTimeSeconds: Number(q?.responseTimeSeconds) || 45,
             suggestedPoints:
               Array.isArray(q?.suggestedPoints) && q.suggestedPoints.length > 0
@@ -2198,9 +2198,6 @@ function enrichListeningQuestionsWithExcerpt(
     );
     if (targetIdx === -1) {
       targetIdx = enriched.findIndex((q) => q.questionType === 'Inference / Implied Meaning');
-    }
-    if (targetIdx === -1 && isAcademicTalk) {
-      targetIdx = enriched.length - 1;
     }
 
     if (targetIdx !== -1) {

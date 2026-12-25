@@ -1,3 +1,5 @@
+import { handleGenerateTask } from '../src/server/geminiHandler';
+import { nextSeedTopic } from '../src/utils/examTopics';
 import assert from 'node:assert/strict';
 import { handleGenerateTaskEndpoint } from '../src/server/handlers';
 import { callBackendGenerate, canGenerateTask } from '../src/services/geminiService';
@@ -38,7 +40,7 @@ globalThis.fetch = async (url, init) => {
   if (i === 0) assert.match(body.messages[1].content, /recipient|interviewerName/);
   if (i === 2 && draft.interviewerName) assert.equal(body.model, 'two');
   if (i && models[i-1] === 'fail') return new Response('', {status: 429});
-  const data = !i ? draft : votes[i-1] ? {ok:true} : {issue:'ambiguous'};
+  const data = !i ? draft : models[i-1] === 'editor' ? { ...draft, title: 'Revised seminar' } : votes[i-1] ? {ok:true} : {issue:'ambiguous'};
   return Response.json({choices:[{message:{content:JSON.stringify(data)}}]},
     {headers:{'X-Routed-Via': i ? models[i-1] : 'author'}});
 };
@@ -49,7 +51,8 @@ for (const [routes, answers, expected] of [
   [['fail','two','three'], [false,true,true], 4],
   [['foo/one','one:free','one'], [true,true,true], 0],
   [['auto','auto','auto'], [true,true,true], 0],
-  [['one','two','three'], [true,false,false], 0],
+  [['one','two','three','editor','one','two'], [true,false,false,false,true,true], 7],
+  [['one','two','three','editor','one','two','three'], [true,false,false,false,true,false,false], 0],
   [['fail','fail','fail'], [], 0],
 ] as const) {
   calls = 0;
@@ -57,11 +60,11 @@ for (const [routes, answers, expected] of [
   votes = [...answers];
   const result = callBackendGenerate('write-email');
   if (expected) {
-    assert.equal((await result).data.title, draft.title);
+    assert.equal((await result).data.title, expected === 7 ? "Revised seminar" : draft.title);
     assert.equal(calls, expected);
   } else {
-    await assert.rejects(result, /flagged|incomplete/);
-    assert.equal(calls, 4);
+    await assert.rejects(result, /flagged|incomplete|could not confirm/);
+    assert.equal(calls, models.includes('editor') ? 8 : 4);
   }
 }
 setLocalConfig({key:'dummy-unified', models:['auto','auto','auto'], availableModels:['auto','foo/one:free','two']});
@@ -73,7 +76,9 @@ models = ['one','two'];
 votes = [true,true];
 for (let n=0; n<5; n++) {
   calls = 0;
-  assert.equal((await callBackendGenerate('speaking-interview')).data.questions.length, 4);
+  const { questions } = (await callBackendGenerate('speaking-interview')).data;
+  assert.equal(questions.length, 4);
+  assert.ok(questions.every((q: any) => q.prepTimeSeconds === 0 && q.responseTimeSeconds === 45));
   assert.equal(calls, 3);
 }
 const config = loadLocalConfig()!;
@@ -103,4 +108,12 @@ const repair = await panel('listening-choose-response', item, {key:'',models:['a
 assert.equal(repair.status, 'repair');
 assert.equal(repair.corrected.answer, 1);
 assert.equal(store.size, 1);
+for (const type of ['listen-repeat', 'write-email', 'speaking-interview']) {
+  const topics = Array.from({ length: 6 }, () => nextSeedTopic(type, 'exam'));
+  assert.equal(new Set(topics).size, 6);
+}
+await assert.rejects(handleGenerateTask('listen-repeat', 'intermediate', 'arts-humanities', {}, undefined, {
+  step: 'validate', draft: { title: 'Museum', speakerName: 'Kim', speakerGender: 'female',
+    sentences: Array(7).fill('Here is your ticket for admission.') }
+}));
 console.log('Local generation scenarios passed');

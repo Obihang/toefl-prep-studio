@@ -94,9 +94,10 @@ export function makePanelReview(local: typeof askLocal) {
         };
       votes.push(vote);
     }
-    if (failures.length > initialFailures || (requireAgreement && failures.length))
+    const independent = new Set(votes.map(v => v.model).filter(Boolean)).size;
+    if (requireAgreement ? failures.length && independent < 2 : failures.length > initialFailures)
       throw new ReviewUnavailable(failures.join(' ') + ' Independent review incomplete.');
-    if (requireAgreement && new Set(votes.map(v => v.model).filter(Boolean)).size < 2)
+    if (requireAgreement && independent < 2)
       throw new ReviewUnavailable('Independent review incomplete. Choose two different available FreeLLMAPI models.');
     return {
       status: 'review',

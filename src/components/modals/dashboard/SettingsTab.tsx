@@ -1,3 +1,4 @@
+import { nextSeedTopic } from '../../../utils/examTopics';
 import React, { useState, useEffect, useRef } from 'react';
 import { safeFetchJson } from '../../../utils/apiHelper';
 import {
@@ -415,24 +416,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     if (isBulkSeeding) return;
     setIsBulkSeeding(true);
 
-    const DIVERSE_TARGETS = [
-      { level: 'intermediate', topic: 'science-tech' },
-      { level: 'upper-intermediate', topic: 'campus-life' },
-      { level: 'advanced', topic: 'business-economics' },
-      { level: 'upper-intermediate', topic: 'social-sciences' },
-      { level: 'advanced', topic: 'arts-humanities' },
-    ];
+    const levels = ['intermediate', 'upper-intermediate', 'advanced', 'upper-intermediate', 'advanced'];
 
     let successCount = 0;
     const targetTaskName = TASK_DEFINITIONS.find((t) => t.id === bulkSeedTaskType)?.name || bulkSeedTaskType;
 
     try {
-      for (let i = 0; i < DIVERSE_TARGETS.length; i++) {
+      for (let i = 0; i < levels.length; i++) {
         if (route !== localGenerationEnabled() || (route && config !== loadLocalConfig())) {
           failure = 'Generation settings changed. Batch stopped.';
           break;
         }
-        const target = DIVERSE_TARGETS[i];
+        const target = { level: levels[i], topic: nextSeedTopic(bulkSeedTaskType, practiceMode) };
         setBulkSeedProgress(`Generating and checking question ${i + 1}/5: ${target.level} · ${target.topic}...`);
 
         try {
@@ -461,7 +456,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           failure = generationFailureHint(error);
         }
 
-        if (i < DIVERSE_TARGETS.length - 1) {
+        if (i < levels.length - 1) {
           setBulkSeedProgress(`Throttling 2s for rate limits (${successCount}/5 saved)...`);
           await new Promise((r) => setTimeout(r, 2000));
         }

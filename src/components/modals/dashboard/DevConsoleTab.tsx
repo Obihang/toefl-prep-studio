@@ -1,3 +1,5 @@
+import { nextSeedTopic } from '../../../utils/examTopics';
+import { localGenerationEnabled, loadLocalConfig } from '../../../utils/localReview';
 import { QuestionAudit } from './QuestionAudit';
 import { ReviewedRepairs } from './ReviewedRepairs';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -45,6 +47,7 @@ import {
   resetAllProviderCooldowns,
   ProviderPoolStatusItem,
   callBackendGenerate,
+  generationFailureHint,
   runWithDynamicKeyPool,
 } from '../../../services/geminiService';
 import {
@@ -58,7 +61,6 @@ import {
   LEVEL_LABELS,
   TOPIC_LABELS,
   LEVELS,
-  ACADEMIC_TOPICS,
   isValidLevel,
   isValidAcademicTopic,
 } from '../../../constants/filters';
@@ -131,6 +133,7 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
   const [seederTargetMode, setSeederTargetMode] = useState<'exam' | 'coach'>(practiceMode);
   const [seederScope, setSeederScope] = useState<'current_section' | 'all_12'>('current_section');
   const [seederCountPerTask, setSeederCountPerTask] = useState<1 | 2>(1);
+  const [seedFailures, setSeedFailures] = useState<string[]>([]);
   const [seederRunning, setSeederRunning] = useState<boolean>(false);
   const [seederProgress, setSeederProgress] = useState<{
     done: number;
@@ -221,12 +224,15 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
         : ALL_TASK_TYPES;
 
     const totalJobs = taskTypesToSeed.length * seederCountPerTask;
+    const local = localGenerationEnabled();
+    const config = loadLocalConfig();
+    setSeedFailures([]);
     setSeederRunning(true);
     setSeederProgress({
       done: 0,
       total: totalJobs,
       saved: 0,
-      currentLabel: 'Initializing multi-key worker pool...',
+      currentLabel: 'Preparing questions...',
     });
 
     let completedCount = 0;
@@ -239,8 +245,9 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
 
       for (let i = 0; i < seederCountPerTask; i++) {
         const pickedLevel = LEVELS[(i + tId.length) % LEVELS.length] || 'upper-intermediate';
-        const pickedTopic =
-          ACADEMIC_TOPICS[(i * 3 + tId.length) % ACADEMIC_TOPICS.length] || 'natural-sciences';
+        const pickedTopic = nextSeedTopic(tId, seederTargetMode);
+        const report = (reason: string) =>
+          setSeedFailures(prev => [...prev, taskLabel + ' · ' + pickedTopic + ' — ' + reason]);
 
         jobs.push(async () => {
           setSeederProgress((prev) => ({
@@ -248,6 +255,8 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
             currentLabel: `Generating ${taskLabel} (${LEVEL_LABELS[pickedLevel] || pickedLevel})...`,
           }));
           try {
+            if (local !== localGenerationEnabled() || (local && loadLocalConfig() !== config))
+              return report('Skipped because generation settings changed.');
             const resp = await callBackendGenerate(
               tId,
               pickedLevel,
@@ -263,7 +272,7 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
               normalized.createdBy = 'Obi';
               normalized.generatedBy = 'Obi';
 
-              await saveQuestionToSharedBank(
+              const savedId = await saveQuestionToSharedBank(
                 {
                   taskType: tId,
                   level: pickedLevel,
@@ -275,11 +284,12 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
                 },
                 seederTargetMode
               );
+              if (!savedId) return report('Bank did not save this item. Check for duplicates or storage errors.');
               incrementAiGeneratedCount(1);
               savedCount++;
-            }
+            } else report(generationFailureHint(resp?.data?.rateLimit));
           } catch (err) {
-            console.warn(`[AdminBulkSeeder] Failed to seed ${tId}:`, err);
+            report(generationFailureHint(err));
           } finally {
             completedCount++;
             setSeederProgress({
@@ -297,7 +307,11 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
     }
 
     try {
-      await runWithDynamicKeyPool(jobs);
+      if (local) {
+        for (const job of jobs) await job();
+      } else {
+        await runWithDynamicKeyPool(jobs);
+      }
       setRefreshTick((t) => t + 1);
       onBankModified?.();
       window.dispatchEvent(new CustomEvent('toefl_bank_updated'));
@@ -642,7 +656,9 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
               <span>🚀 Admin Bulk AI Seeder ("Auto-Populate Database")</span>
             </h4>
             <p className="text-xs text-slate-500 mt-0.5">
-              Uses `runWithDynamicKeyPool` across all healthy API keys in parallel to generate and save verified questions directly to Firestore &amp; IndexedDB
+               {localGenerationEnabled()
+                ? 'FreeLLMAPI checks one item at a time. Two distinct models must approve. Disputed drafts get one revision and a fresh review.'
+                : 'Uses your configured providers and checks each question before saving. Enable FreeLLMAPI generation for two-model review.'}
             </p>
           </div>
         </div>
@@ -761,6 +777,12 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
                     ({seederProgress.done}/{seederProgress.total} • {seederProgress.saved} saved)
                   </span>
                 </div>
+                {seedFailures.length > 0 && (
+                  <details className="text-amber-800">
+                    <summary className="cursor-pointer">Skipped questions ({seedFailures.length})</summary>
+                    <ul>{seedFailures.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+                  </details>
+                )}
                 <div className="w-full sm:w-80 h-2 bg-slate-200 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-teal-600 transition-all duration-300"

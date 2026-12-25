@@ -30,3 +30,9 @@ export function createTopicRotation() {
     return next;
   };
 }
+
+// Share the shuffled decks across bulk batches, even when the modal reopens.
+const seedRotation = createTopicRotation();
+export function nextSeedTopic(type: string, mode: string) {
+  return seedRotation(mode + '/' + type, 'exam', 'all');
+}

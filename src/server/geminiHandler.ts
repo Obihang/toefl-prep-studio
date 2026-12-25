@@ -573,6 +573,16 @@ function normalizeListeningDialogue(data: any) {
   };
 }
 
+function pick(items: string[]) {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+function requireDistinct(items: unknown[], count: number, label: string) {
+  const keys = items.map(item => typeof item === 'string' ? item.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() : '');
+  if (keys.length !== count || keys.includes('') || new Set(keys).size !== count)
+    throw new Error('Expected ' + count + ' distinct ' + label);
+}
+
 function normalizeListenRepeat(data: any) {
   if (!data || typeof data !== 'object') throw new Error('AI response is not an object');
   const title = String(data.title || 'Listen & Repeat Practice');
@@ -584,6 +594,11 @@ function normalizeListenRepeat(data: any) {
   }
   if (sentences.length === 0) {
     throw new Error('AI response missing sentences array');
+  }
+  if (data.coachMode === false) {
+    requireDistinct(sentences, 7, 'repeat sentences');
+    if (sentences.some((s: string) => s.trim().split(/\s+/).length < 5 || s.includes('|')))
+      throw new Error('Invalid exam repeat sentence');
   }
   return { title, speakerName, speakerGender, sentences };
 }
@@ -602,6 +617,7 @@ function normalizeSpeakingInterview(data: any) {
     throw new Error('Speaking interview requires at least 1 question');
   }
 
+  if (data.coachMode === false) requireDistinct(rawQs.map((q: any) => q?.question || q?.prompt), 4, 'interview questions');
   // If fewer than 4 questions, duplicate or pad with follow-up questions
   while (rawQs.length < 4 && rawQs.length > 0) {
     const lastQ = rawQs[rawQs.length - 1];
@@ -618,8 +634,8 @@ function normalizeSpeakingInterview(data: any) {
     if (!q || typeof q !== 'object') throw new Error(`Interview question ${idx + 1} is invalid`);
     const qText = String(q.question || q.prompt || '').trim();
     if (!qText) throw new Error(`Interview question ${idx + 1} missing text`);
-    const prepTime = Number(q.prepTimeSeconds) || 15;
-    const respTime = Number(q.responseTimeSeconds) || 45;
+    const prepTime = data.coachMode === false ? 0 : Number(q.prepTimeSeconds) || 15;
+    const respTime = data.coachMode === false ? 45 : Number(q.responseTimeSeconds) || 45;
     const suggestedPoints = Array.isArray(q.suggestedPoints) && q.suggestedPoints.length > 0
       ? q.suggestedPoints.map(String).filter(Boolean)
       : ['Provide clear examples', 'Support your viewpoint'];
@@ -703,6 +719,7 @@ function normalizeWriteEmail(data: any) {
     : Array.isArray(data.bulletPoints)
     ? data.bulletPoints.map(String).filter(Boolean)
     : [];
+  if (data.coachMode === false) requireDistinct(goals, 3, 'email goals');
   if (goals.length === 0) {
     throw new Error('Write an Email must have at least 1 goal');
   }
@@ -782,6 +799,7 @@ export function normalizeTask(taskType: string, data: any): any {
     case 'listening_lecture':
       return normalizeListeningAcademicTalkTask(data);
     case 'listen-repeat':
+    case 'speaking-listen-repeat':
     case 'speaking_listen_repeat':
       return normalizeListenRepeat(data);
     case 'speaking-interview':
@@ -1064,7 +1082,7 @@ Return JSON format: {"title": "Passage Title", "passage": "350-420 word passage.
         const skillDirective = hasSpecificFocus
           ? `NOTE: Focus questions specifically on the skill: ${promptData.questionSkillFocus} (all 5 questions testing ${promptData.questionSkillFocus}).`
           : `CRITICAL QUESTION TYPE REQUIREMENT (readingQuestionFocus === 'all'):
-Every 5-question passage MUST include EXACTLY 1 of each of the 5 official TOEFL iBT Reading question types (NO duplicate Factual Comprehension questions!), presented in a RANDOMIZED order across the 5 questions:
+Choose a varied mix of skills supported by the passage. Vary their order and allow repeated skills when testing distinct ideas.
   1. Factual Detail ("According to paragraph X...") -> questionType: "Factual Detail"
   2. Negative Factual (EXCEPT / NOT) ("According to the passage, all of the following are true EXCEPT:" or "Which of the following is NOT mentioned in paragraph X?") -> questionType: "Negative Factual (EXCEPT/NOT)"
   3. Vocabulary in Context ("The word 'X' in paragraph Y is closest in meaning to:") -> questionType: "Vocabulary in Context"
@@ -1074,7 +1092,7 @@ Every 5-question passage MUST include EXACTLY 1 of each of the 5 official TOEFL 
 ${skillDirective}
 STRICT 2026 TOEFL iBT SPECIFICATIONS:
 1. Write a 180-210 word university-level academic passage (3 focused, cohesive paragraphs). Avoid repetitive phrasing or redundant concluding summaries.
-2. Provide EXACTLY 5 multiple-choice questions in a randomized sequence of question types (1 Factual Detail, 1 Negative Factual EXCEPT/NOT, 1 Vocabulary in Context, 1 Inference, 1 Rhetorical Purpose / Relationship).
+2. Provide EXACTLY 5 multiple-choice questions following the skill directive above.
 3. STRICT ANSWER-KEY VERIFICATION: Every question MUST have 4 distinct, unique options (\`options.length === 4\`), \`answer\` (0..3, varied across questions), \`questionType\`, and a detailed \`why\` explanation that explicitly quotes \`options[answer]\` and verifies that it is 100% supported by the passage while all 3 distractor options are clearly false or unsupported.
 Return JSON format: {"title": "Passage Title", "passage": "180-210 word passage...", "questions": [{"q": "Question prompt?", "options": ["Unique Option A", "Unique Option B", "Unique Option C", "Unique Option D"], "answer": 2, "why": "Detailed explanation quoting Unique Option C and verifying why index 2 is correct...", "questionType": "Inference"}]}`;
       }
@@ -1124,11 +1142,7 @@ Return JSON format: {"title": "Lecture Title", "topic": "${top}", "speakerName":
         return `You are an official ETS 2026 TOEFL iBT test content creator. Create a TOEFL Listening "Listen to an Academic Talk" item for level: ${levelDesc}. Topic: ${top}.
 STRICT 2026 TOEFL iBT SPECIFICATIONS:
 1. Write a strictly 140 to 200 word natural spoken academic talk or mini-lecture (script) by a university educator with explicit gendered \`speakerName\` and \`speakerGender\` ('male'|'female'). Avoid repetitive phrasing or redundant concluding summaries.
-2. Follow with EXACTLY 4 comprehension questions covering:
-   - Gist / Main Idea ("questionType": "Gist / Main Idea")
-   - Detail ("questionType": "Detail")
-   - Inference / Implied Meaning ("questionType": "Inference / Implied Meaning")
-   - Pragmatic "Listen Again to an Excerpt" Function/Purpose question ("questionType": "Speaker's Purpose / Function"): On EXACTLY 1 of the 4 questions, include \`"audioExcerpt"\` containing an exact 1-sentence quote from the lecture \`script\`, and ask "Why does the professor say this?" or "What does the professor imply when saying this?".
+2. Ask EXACTLY 4 multiple-choice questions about distinct points. Vary the mix and order of questionType values from "Gist / Main Idea", "Detail", "Inference / Implied Meaning" and "Speaker's Purpose / Function". Only include audioExcerpt when a question needs a specific utterance. Copy it verbatim from the script, including any speaker label. The JSON examples illustrate fields only.
 3. STRICT ANSWER-KEY VERIFICATION: Each question must have 4 distinct options, a verified \`answer\` index (0..3) where \`options[answer]\` matches the option quoted in \`why\`, and 3 clearly unsupported distractors.
 Return JSON format: {"title": "Lecture Title", "topic": "${top}", "speakerName": "Dr. Angela Evans", "speakerGender": "female", "script": "Good morning class...", "questions": [{"q": "Why does the professor say this?", "audioExcerpt": "Exact 1-sentence quote from the script.", "questionType": "Speaker's Purpose / Function", "options": ["A", "B", "C", "D"], "answer": 0, "why": "..."}, {"q": "Question 2?", "questionType": "Detail", "options": ["A", "B", "C", "D"], "answer": 1, "why": "..."}, {"q": "Question 3?", "questionType": "Detail", "options": ["A", "B", "C", "D"], "answer": 2, "why": "..."}, {"q": "Question 4?", "questionType": "Inference / Implied Meaning", "options": ["A", "B", "C", "D"], "answer": 3, "why": "..."}]}`;
       case 'listening-dialogue':
@@ -1146,9 +1160,7 @@ Return JSON format: {"title": "Conversation Title", "context": "Listen to a conv
 STRICT 2026 TOEFL iBT SPECIFICATIONS (Official PDF Pages 9-10):
 1. Write a short, natural spoken 8 to 10 turn conversation of strictly 75 to 110 words total (5 to 15 words per turn, like a real 30-second spoken campus exchange—NOT a long multi-sentence monologue!) between two distinct speakers (1 female and 1 male with explicit gendered names, e.g., "Emma (Student)" & "Professor Miller", or "Lucas (Student)" & "Ms. Rivera (Librarian)").
 2. Format every script line with the speaker name at the start of the line, e.g. "Emma: Professor Miller, do you have a minute to look at my survey design?\\nProfessor Miller: Sure, Emma. Did you narrow down your topic on sleep and memory?"
-3. Follow with EXACTLY 2 multiple-choice questions testing official TOEFL Listening skills:
-   - Question 1 MUST be an official "Listen Again to an Excerpt" pragmatic/function/implication question: include \`"audioExcerpt"\` with an exact 1-sentence line from the conversation (including the speaker prefix, e.g. "Professor Miller: Relying only on self-reported sleep logs can be pretty inaccurate, though."), set \`"questionType"\` to \`"Speaker's Purpose / Function"\` or \`"Inference / Implied Meaning"\`, and ask "Why does the speaker say this?" or "What does the speaker imply when saying this?".
-   - Question 2 tests Detail or Gist / Main Idea (\`"questionType": "Detail"\` or \`"Gist / Main Idea"\`).
+3. Ask EXACTLY 2 multiple-choice questions about distinct points. Vary the mix and order of questionType values from "Gist / Main Idea", "Detail", "Inference / Implied Meaning" and "Speaker's Purpose / Function". Only include audioExcerpt when a question needs a specific utterance. Copy it verbatim from the script, including any speaker label. The JSON examples illustrate fields only.
 4. STRICT ANSWER-KEY VERIFICATION: Every question MUST have 4 distinct options (\`options.length === 4\`), a verified \`answer\` index (0..3) where \`options[answer]\` matches the option quoted in \`why\`, and 3 clearly false distractors.
 Return JSON format: {"title": "Conversation Title", "context": "Listen to a conversation between a student and a professor.", "speakers": {"A": "Emma (Student)", "B": "Professor Miller"}, "speakerGenders": {"A": "female", "B": "male"}, "script": "Emma: ...\\nProfessor Miller: ...", "questions": [{"q": "Why does the professor say this?", "audioExcerpt": "Professor Miller: Exact 1-sentence turn from the script.", "questionType": "Speaker's Purpose / Function", "options": ["Option A", "Option B", "Option C", "Option D"], "answer": 1, "why": "Explanation 1 quoting Option B..."}, {"q": "Question 2?", "questionType": "Detail", "options": ["Option A", "Option B", "Option C", "Option D"], "answer": 2, "why": "Explanation 2 quoting Option C..."}]}`;
       case 'listen-repeat':
@@ -1160,21 +1172,12 @@ COACH & MARATHON SPECIFICATIONS:
 1. COHESIVE SINGLE-SPEAKER TOUR/ORIENTATION: All 12 sentences MUST be spoken by ONE single speaker role giving a continuous tour or orientation in one setting (e.g., "Sarah (Lab Coordinator)", "Marcus (Head Librarian)").
 2. PROGRESSIVE WORD LENGTH: Progress strictly in length from 6–7 words (Sentence 1) up to 14–16 words (Sentence 12).
 3. Insert " | " prosody chunking bars between natural 3-5 word phrase groups in every sentence so students can practice chunked shadowing!
-Return JSON format: {"title": "Orientation Shadowing Set", "speakerName": "Sarah (Lab Coordinator)", "speakerGender": "female", "sentences": ["Welcome to the | undergraduate biology laboratory.", "Please store your backpacks | inside the hallway lockers."]}`;
+Return JSON with title, speakerName, speakerGender ("male" or "female") and sentences (12 chunked strings).`;
         }
-        return `You are an official ETS 2026 TOEFL iBT test creator. Create a TOEFL Speaking "Listen and Repeat" practice set for level: ${levelDesc}. Topic: ${top}.
-STRICT 2026 ETS TOEFL iBT "LISTEN AND REPEAT" SPECIFICATIONS:
-1. COHESIVE SINGLE-SPEAKER SCENARIO: All 7 sentences in the set MUST be spoken by ONE single speaker role (e.g., "Sarah (Lab Coordinator)", "Marcus (Head Librarian)", "Dr. Chen (Observatory Guide)", "Clara (Museum Docent)", "David (Academic Advisor)") directly addressing the listener ("Welcome to...", "Please store...", "You will find...", "If you need...") in ONE continuous, coherent campus or academic tour/orientation in one setting!
-2. FORBIDDEN: Do NOT write 7 random disconnected textbook statements about unrelated topics. Every sentence must belong to the same continuous briefing or guided tour.
-3. PROGRESSIVE WORD LENGTH: Provide EXACTLY 7 natural spoken sentences that progress strictly in length and grammatical complexity from 6–7 words (Sentence 1) to 14–16 words (Sentence 7):
-   - Sentence 1: 6–7 words (warm welcome or opening statement)
-   - Sentence 2: 8 words
-   - Sentence 3: 9–10 words
-   - Sentence 4: 11 words
-   - Sentence 5: 12 words
-   - Sentence 6: 13–14 words
-   - Sentence 7: 14–16 words
-Return JSON format: {"title": "Biology Laboratory Safety Orientation", "speakerName": "Sarah (Lab Coordinator)", "speakerGender": "female", "sentences": ["Welcome to the undergraduate biology laboratory.", "Please store your backpacks inside the hallway lockers.", "Safety goggles and lab coats are required at all times.", "You will find clean glass slides inside the top cabinet drawer.", "Make sure to calibrate your microscope carefully before examining the tissue samples.", "Dispose of all used pipettes and gloves in the labeled biohazard container near the sink.", "If any chemical spill occurs during the experiment, notify your laboratory supervisor immediately for assistance."]}`;
+        return `Create an original TOEFL Listen and Repeat practice set for ${levelDesc}. Topic: ${top}.
+One speaker addresses the listener in one realistic situation. Write exactly seven distinct spoken sentences in a coherent sequence. Each is heard once and repeated verbatim. Start with a short, clear sentence of at least five words. Gradually increase memory load with details, modifiers and clauses, keeping each sentence natural to say in one breath. No fixed word counts, numbered labels, chunk marks or stage directions.
+Open with ${pick(['a location','an immediate instruction','a schedule update','a practical observation','a short introduction'])}. Finish with ${pick(['a deadline','a conditional instruction','a reason for a rule','a reminder about a location','a practical consequence'])}. Avoid stock greetings and offers of help.
+Return JSON with title (specific to the event), speakerName (name and role), speakerGender ("male" or "female") and sentences (array of seven strings).`;
       case 'speaking-interview':
       case 'speaking_interview':
         if (isCoachMode) {
@@ -1188,16 +1191,9 @@ COACH & MARATHON SPECIFICATIONS:
    - "sentenceStarters": array of 2 natural spoken sentence starters
 Return JSON format: {"title": "Marathon Interview Simulation", "context": "Brief interviewer introduction", "interviewerName": "Prof. Lee (Male)", "interviewerGender": "male", "questions": [{"question": "Q1...", "prepTimeSeconds": 15, "responseTimeSeconds": 90, "suggestedPoints": ["Point 1", "Point 2"], "sampleAnswer": "70-85 word first-person response with a specific personal example...", "speakingFormula": ["Step 1...", "Step 2...", "Step 3..."], "topicVocabulary": ["phrase 1", "phrase 2", "phrase 3"], "sentenceStarters": ["From my perspective, ...", "For instance, ..."]}]}`;
         }
-        return `You are an official ETS 2026 TOEFL iBT Speaking examiner. Create a TOEFL Speaking "Take an Interview" practice simulation for level: ${levelDesc}. Topic: ${top}.
-STRICT 2026 TOEFL iBT SPECIFICATIONS:
-1. Format interviewerName with a realistic name and gender tag, e.g. "Prof. Lee (Male)" or "Dr. Patel (Female)".
-2. Provide a brief interviewer introduction (\`context\`) followed by EXACTLY 4 progressive interview questions on one topic:
-   - Q1: Personal preference or concrete personal experience.
-   - Q2: Specific examples or elaboration.
-   - Q3: Broader community or educational impact.
-   - Q4: Future policy or abstract evaluation.
-3. Each question MUST have \`prepTimeSeconds: 15\`, \`responseTimeSeconds: 45\`, \`suggestedPoints\`, and a natural 70–85 word first-person \`sampleAnswer\` that directly answers that exact question with a specific personal example.
-Return JSON format: {"title": "University Interview Simulation", "context": "Brief interviewer introduction to the topic", "interviewerName": "Prof. Lee (Male)", "interviewerGender": "male", "questions": [{"question": "Q1...", "prepTimeSeconds": 15, "responseTimeSeconds": 45, "suggestedPoints": ["Point 1", "Point 2"], "sampleAnswer": "70-85 word first-person spoken sample answer with a specific personal example..."}, {"question": "Q2...", "prepTimeSeconds": 15, "responseTimeSeconds": 45, "suggestedPoints": ["Point 1", "Point 2"], "sampleAnswer": "70-85 word first-person spoken sample answer..."}, {"question": "Q3...", "prepTimeSeconds": 15, "responseTimeSeconds": 45, "suggestedPoints": ["Point 1", "Point 2"], "sampleAnswer": "70-85 word first-person spoken sample answer..."}, {"question": "Q4...", "prepTimeSeconds": 15, "responseTimeSeconds": 45, "suggestedPoints": ["Point 1", "Point 2"], "sampleAnswer": "70-85 word first-person spoken sample answer..."}]}`;
+        return `Create an original TOEFL Take an Interview practice set for ${levelDesc}. Topic: ${top}.
+Introduce one accessible interview topic briefly. Ask exactly four distinct, related questions, starting with personal experience or preferences and moving toward reasoning and broader opinions. Explore ${pick(['a trade-off','a change over time','different perspectives','a possible improvement','an unexpected effect'])}. Do not assume particular answers or specialist knowledge. Avoid formulaic policy questions.
+Return JSON with a topic-specific title, context, interviewerName, interviewerGender ("male" or "female"), and questions. Each question object needs question (spoken text), prepTimeSeconds (0), responseTimeSeconds (45), suggestedPoints (array of strings) and sampleAnswer (natural first-person response with a concrete example that fits 45 seconds).`;
       case 'build-sentence':
       case 'writing_build_sentence':
         if (isCoachMode) {
@@ -1276,7 +1272,23 @@ Return JSON format: {"title": "Academic Discussion Board", "professorName": "Pro
     }
   };
 
-  const prompt = getPrompt(taskType, level, topic);
+  let prompt = getPrompt(taskType, level, topic);
+  if (['listen-repeat', 'speaking_listen_repeat', 'speaking-listen-repeat', 'speaking-interview', 'speaking_interview', 'write-email', 'writing_email'].includes(taskType)) {
+    const settings: Record<string, string[]> = {
+      'science-tech': ['digital privacy workshop', 'equipment lending desk', 'student app design contest'],
+      'campus-life': ['residence hall move-in', 'intramural sports', 'student dining', 'peer tutoring'],
+      'social-sciences': ['oral history project', 'volunteer center', 'language exchange', 'neighborhood festival'],
+      environment: ['bike sharing', 'community garden', 'clothing swap', 'park cleanup'],
+      'business-economics': ['part-time jobs', 'student budgeting', 'secondhand book fair', 'club fundraising'],
+      'arts-humanities': ['theater rehearsal', 'photo exhibition', 'poetry reading', 'music recital'],
+    };
+    const setting = settings[topic] ?? (topic === 'all' || !topic ? Object.values(settings).flat() : null);
+    if (setting) prompt += '\nBuild a fresh situation around ' + pick(setting) + '.';
+    if (taskType.includes('email')) {
+      prompt += '\nThe writer should ' + pick(['resolve a misunderstanding', 'propose a change', 'ask for information', 'invite someone to participate', 'give constructive feedback', 'explain a problem and request assistance']) +
+        '. Choose a realistic recipient. Make the three goals distinct and achievable using the situation and everyday experience.';
+    }
+  }
   const systemInstruction = 'You are an expert ETS TOEFL test design specialist. Write natural, authentic ETS TOEFL prose. Avoid repetitive phrasing, redundant concluding summaries, or artificial buzzword stuffing. Return valid JSON matching the schema only.';
   const fullPrompt = `${systemInstruction}\n\n${prompt}\n\nIMPORTANT: Return valid JSON matching the schema only. Do not wrap in markdown fences.`;
   const generationTemperature =
