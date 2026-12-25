@@ -29,6 +29,26 @@ const cooldownUntil: Record<string, number> = {};
 const requestsServedCount: Record<string, number> = {};
 const attempts: Record<string, number> = {};
 const lastFailure: Record<string, string> = {};
+const attemptedKey: Record<string,string> = {};
+function refreshKey(p: string, key: string) {
+  if (attemptedKey[p] && attemptedKey[p] !== key) {
+    cooldownUntil[p] = 0;
+    delete lastFailure[p];
+  }
+  attemptedKey[p] = key;
+}
+
+export function generationFailureHint(error: any) {
+  const detail = [error?.status, error?.message].join(' ');
+  if (/reconnect/i.test(detail)) return 'Reconnect FreeLLMAPI.';
+  if (/401|403|unauthorized/i.test(detail)) return 'Check the selected API key.';
+  if (/quota|cooling|429|rate limit/i.test(detail)) return 'Rate limit or quota reached.';
+  if (/timeout|timed out|connection|failed to fetch/i.test(detail)) return 'Check the connection or try a faster model.';
+  if (/flagged/i.test(detail)) return 'Reviewers flagged the question.';
+  if (/incomplete|two different/i.test(detail)) return 'Choose two different working review models.';
+  if (/invalid|format|schema/i.test(detail)) return 'The model returned an invalid response.';
+  return 'No verified question returned.';
+}
 
 // Provider errors can contain credentials or question text. Expose only fixed labels.
 function failureLabel(error: any): string {
@@ -115,6 +135,7 @@ export function getProviderPoolStatus(): ProviderPoolStatusItem[] {
 
   return allProviders.map((p) => {
     const rawKey = (keysMap[p] || getStoredApiKey(p as ApiProvider) || '').trim();
+    refreshKey(p, rawKey);
     const configured = Boolean(rawKey);
     const maskedKey = configured
       ? rawKey.length > 10
@@ -286,6 +307,7 @@ export async function executeWithFallback<T>(
 
   const now = Date.now();
 
+  for (const p of configuredProviders) refreshKey(p, (providerKeys[p] || getStoredApiKey(p as ApiProvider) || '').trim());
   const healthyProviders = configuredProviders.filter(p => now >= (cooldownUntil[p] || 0));
   if (!healthyProviders.length) {
     const seconds = Math.ceil((Math.min(...configuredProviders.map(p => cooldownUntil[p])) - now) / 1000);
@@ -354,6 +376,7 @@ export async function executeWithFallback<T>(
     const controller = new AbortController();
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
+    const requestKey = attemptedKey[provider];
     try {
       const apiKey = (
         providerKeys[provider] ||
@@ -397,6 +420,7 @@ export async function executeWithFallback<T>(
         (requestsServedCount[actualProvider] || 0) + 1;
       return res;
     } catch (err: any) {
+      if (requestKey !== attemptedKey[provider]) throw err;
       lastFailure[provider] = failureLabel(err);
       controller.abort();
       if (err?.stopProviderFallback === true || (err?.status === 429 && err?.json?.requestId)) throw err;

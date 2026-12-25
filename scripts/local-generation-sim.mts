@@ -14,7 +14,7 @@ assert.equal(canGenerateTask(), false);
 await assert.rejects(callBackendGenerate('write-email'), /Reconnect/);
 setLocalConfig({ key: 'dummy-unified', models: ['auto','auto','auto'] });
 assert.equal(canGenerateTask(), true);
-const draft = { title: 'Seminar conflict', recipient: 'Professor Lee',
+let draft: any = { title: 'Seminar conflict', recipient: 'Professor Lee',
   situation: 'The seminar overlaps with a class you are required to attend.',
   goals: ['Explain the conflict', 'Ask for a recording', 'Suggest another meeting time'] };
 let models: string[] = [];
@@ -35,7 +35,8 @@ globalThis.fetch = async (url, init) => {
   assert.equal(url, 'http://127.0.0.1:3011/v1/chat/completions');
   assert.equal(authorization, 'Bearer dummy-unified');
   const i = calls++;
-  if (i === 0) assert.match(body.messages[1].content, /recipient/);
+  if (i === 0) assert.match(body.messages[1].content, /recipient|interviewerName/);
+  if (i === 2 && draft.interviewerName) assert.equal(body.model, 'two');
   if (i && models[i-1] === 'fail') return new Response('', {status: 429});
   const data = !i ? draft : votes[i-1] ? {ok:true} : {issue:'ambiguous'};
   return Response.json({choices:[{message:{content:JSON.stringify(data)}}]},
@@ -62,6 +63,18 @@ for (const [routes, answers, expected] of [
     await assert.rejects(result, /flagged|incomplete/);
     assert.equal(calls, 4);
   }
+}
+setLocalConfig({key:'dummy-unified', models:['auto','auto','auto'], availableModels:['auto','foo/one:free','two']});
+draft = { title:'Campus life', context:'An interview on work and study habits.',
+  interviewerName:'Professor Lee', interviewerGender:'male',
+  questions:['What is your favorite course?', 'How do you prepare for exams?', 'Should students work?', 'What changes would you suggest?']
+    .map(question => ({question, prepTimeSeconds:0, responseTimeSeconds:45, suggestedPoints:['Example','Reason'], sampleAnswer:'I prefer to study with friends because they keep me motivated.'})) };
+models = ['one','two'];
+votes = [true,true];
+for (let n=0; n<5; n++) {
+  calls = 0;
+  assert.equal((await callBackendGenerate('speaking-interview')).data.questions.length, 4);
+  assert.equal(calls, 3);
 }
 const item = { script: 'Where is the exit?', options: ['Red', 'Left', 'Down'], answer: 0 };
 const panel = makePanelReview(async (_, i, input) => {

@@ -40,11 +40,26 @@ export function makePanelReview(local: typeof askLocal) {
     if (!config) throw new ReviewUnavailable('Connect FreeLLMAPI to audit questions.');
     const failures: string[] = [];
     const votes: Vote[] = [];
+    const attempted = new Set<string>();
     async function query(slot: number): Promise<Vote | null> {
       let model: string | undefined;
       try {
         const result = await reviewTask(type, content, async (input) => {
-          const answer = await local(config!, slot, input);
+          let selected = config!;
+          const requested = selected.models[slot];
+          if (slot > 0 && requested === 'auto') {
+            const next = selected.availableModels?.find(id => {
+              const name = identity(id);
+              return name && !attempted.has(name) && !votes.some(v => v.model === name);
+            });
+            if (next) {
+              const models: LocalConfig['models'] = [...selected.models];
+              models[slot] = next;
+              selected = { ...selected, models };
+            }
+          }
+          attempted.add(identity(selected.models[slot]));
+          const answer = await local(selected, slot, input);
           model = answer.model;
           return answer.data;
         });
@@ -81,6 +96,8 @@ export function makePanelReview(local: typeof askLocal) {
     }
     if (failures.length > initialFailures || (requireAgreement && failures.length))
       throw new ReviewUnavailable(failures.join(' ') + ' Independent review incomplete.');
+    if (requireAgreement && new Set(votes.map(v => v.model).filter(Boolean)).size < 2)
+      throw new ReviewUnavailable('Independent review incomplete. Choose two different available FreeLLMAPI models.');
     return {
       status: 'review',
       providerUsed: votes.map((v) => v.result.providerUsed).join(', '),

@@ -40,6 +40,7 @@ import {
   incrementAiGeneratedCount,
 } from '../../../utils/questionBankStorage';
 import {
+  canGenerateTask,
   getProviderPoolStatus,
   resetAllProviderCooldowns,
   ProviderPoolStatusItem,
@@ -793,7 +794,7 @@ export const DevConsoleTab: React.FC<DevConsoleTabProps> = ({
 
           <button
             type="button"
-            disabled={seederRunning || configuredProvidersCount === 0}
+            disabled={seederRunning || !canGenerateTask()}
             onClick={handleRunBulkSeeder}
             className="px-4 py-2 bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs shrink-0"
           >

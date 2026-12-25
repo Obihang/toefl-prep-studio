@@ -25,7 +25,7 @@ import { localGenerationEnabled } from './utils/localReview';
 import { getScholarUsername } from './utils/apiKey';
 import { createTopicRotation, pickPracticeItem } from './utils/examTopics';
 import { normalizeTaskData } from './utils/taskNormalizer';
-import { callBackendGenerate, canGenerateTask } from './services/geminiService';
+import { callBackendGenerate, canGenerateTask, generationFailureHint } from './services/geminiService';
 
 function getReportedByMe(): string[] {
   try {
@@ -520,6 +520,7 @@ export default function App() {
   const lastPrefetchTimeRef = useRef(0);
   const prefetchRunIdRef = useRef(0);
   const prefetchBlocked = useRef(false);
+  const [prefetchFailure, setPrefetchFailure] = useState('');
   const [routeVersion, setRouteVersion] = useState(0);
   useEffect(() => {
     const refresh = () => setRouteVersion(v => v + 1);
@@ -1050,12 +1051,14 @@ export default function App() {
               concreteTopic,
               targetMode === 'coach'
             );
-          } catch {
+          } catch (err) {
+            if (prefetchRunIdRef.current === runId) setPrefetchFailure(generationFailureHint(err));
             json = null;
           }
 
           if (prefetchRunIdRef.current !== runId) return;
 
+          if (json?.data?.isFallback) setPrefetchFailure(generationFailureHint(json.data.rateLimit));
           if (json && json.success && json.data && !json.data.isFallback) {
             const userUsername = getScholarUsername();
             const itemToSave = { ...json.data };
@@ -1155,6 +1158,7 @@ export default function App() {
     prefetchRunIdRef.current++;
     isSectionPrefetchRunningRef.current = false;
     prefetchBlocked.current = false;
+    setPrefetchFailure('');
     setPrefetchProgress(prev => ({ ...prev, status: 'idle' }));
   }, [routeVersion, timed, activeSection, level, topic, practiceMode, enablePrefetching, isMockTest]);
 
@@ -1243,6 +1247,9 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyReset = () => {
+      if (localGenerationEnabled()) return;
+      setRateLimitPauseState(null);
+      setRouteVersion(v => v + 1);
       quotaExhaustedUntilRef.current = 0;
       failedRecentlyRef.current = {};
     };
@@ -2443,7 +2450,7 @@ export default function App() {
                         ) : prefetchProgress.status === 'error' ? (
                           <button type="button" onClick={() => setPrefetchBatchCount(prev => prev + 1)}
                             className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-                            Prefetch paused · {liveReadyCount}/{totalInSection} ready · Retry
+                            Prefetch paused · {liveReadyCount}/{totalInSection} ready · {prefetchFailure} Retry
                           </button>
                         ) : prefetchProgress.status === 'running' || liveReadyCount < totalInSection ? (
                           <div className="flex items-center gap-1.5 shrink-0">
@@ -2519,10 +2526,10 @@ export default function App() {
                     <Sparkles className="w-3.5 h-3.5 text-teal-300" />
                     <span>
                       {isGenerating
-                        ? 'Generating Question...'
+                        ? `Generating via ${localGenerationEnabled() ? 'FreeLLMAPI' : 'Studio'}…`
                         : hasReadyTask(prefetchedQueue, currentTaskType, level, topic)
                         ? 'Generate New (Instant ⚡)'
-                        : 'Generate New with AI'}
+                        : localGenerationEnabled() ? 'Generate via FreeLLMAPI' : 'Generate New with AI'}
                     </span>
                   </button>
                 </div>

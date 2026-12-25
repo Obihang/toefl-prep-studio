@@ -1,6 +1,6 @@
 import { instruction } from './reviewPrompt';
 
-export type LocalConfig = { key: string; models: [string, string, string] };
+export type LocalConfig = { key: string; availableModels?: string[]; models: [string, string, string] };
 
 // Kept in this page's memory only. Neither the key nor the routing configuration
 // belongs in the question bank, backup, browser storage or app provider pool.
@@ -79,6 +79,8 @@ export async function listLocalModels(key: string): Promise<string[]> {
   const models = new Set<string>();
   if (Array.isArray(json?.data)) {
     for (const row of json.data) {
+      // Router aliases (including Claude compatibility IDs) can resolve to the same model.
+      if (row?.available === false || (row?.owned_by === 'freellmapi' && row.id !== 'auto')) continue;
       if (typeof row?.id === 'string' && row.id.trim()) models.add(row.id.trim());
     }
   }
@@ -118,7 +120,7 @@ async function completion(config: LocalConfig, model: string, system: string, pr
     }),
   );
   try {
-    const text = json.choices[0].message.content.trim();
+    const text = json.choices[0].message.content.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
     const data = JSON.parse(text.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new SyntaxError();
     const reported = typeof json.model === 'string' ? json.model.trim() : '';

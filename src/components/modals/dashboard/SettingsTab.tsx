@@ -50,7 +50,9 @@ import {
   syncUserActivityToFirestore,
 } from '../../../utils/questionBankStorage';
 import { isHighQualityTask } from '../../../utils/questionValidator';
-import { callBackendGenerate, canGenerateTask } from '../../../services/geminiService';
+import { LocalReviewSettings } from './LocalReviewSettings';
+import { localGenerationEnabled, loadLocalConfig } from '../../../utils/localReview';
+import { callBackendGenerate, canGenerateTask, generationFailureHint } from '../../../services/geminiService';
 import { TASK_DEFINITIONS } from '../../../types/taskTypes';
 import { preCacheSectionAudio } from '../../../utils/audioPrewarmer';
 
@@ -377,6 +379,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const [bulkSeedTaskType, setBulkSeedTaskType] = useState<string>(currentTaskType || 'academic-discussion');
+  const [localConfig, setLocalConfig] = useState(loadLocalConfig);
+  const [useRouter, setUseRouter] = useState(localGenerationEnabled);
+  useEffect(() => {
+    const sync = () => {
+      setLocalConfig(loadLocalConfig());
+      setUseRouter(localGenerationEnabled());
+    };
+    window.addEventListener('generationRouteChanged', sync);
+    return () => window.removeEventListener('generationRouteChanged', sync);
+  }, []);
   const [isBulkSeeding, setIsBulkSeeding] = useState(false);
   const [bulkSeedProgress, setBulkSeedProgress] = useState<string | null>(null);
 
@@ -387,12 +399,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   }, [currentTaskType]);
 
   const handleBulkSeedBank = async () => {
+    const route = localGenerationEnabled();
+    const config = loadLocalConfig();
+    let failure = '';
     const hasConfiguredKey = canGenerateTask();
 
     if (!hasConfiguredKey) {
       setDataMessage({
         success: false,
-        text: 'Please configure at least one active API key in the "AI provider and API keys" tab above before bulk seeding questions.',
+        text: route ? 'Reconnect FreeLLMAPI before seeding.' : 'Please configure at least one active API key in the "AI provider and API keys" tab above before bulk seeding questions.',
       });
       return;
     }
@@ -413,6 +428,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
     try {
       for (let i = 0; i < DIVERSE_TARGETS.length; i++) {
+        if (route !== localGenerationEnabled() || (route && config !== loadLocalConfig())) {
+          failure = 'Generation settings changed. Batch stopped.';
+          break;
+        }
         const target = DIVERSE_TARGETS[i];
         setBulkSeedProgress(`Generating and checking question ${i + 1}/5: ${target.level} · ${target.topic}...`);
 
@@ -435,12 +454,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 mode: practiceMode,
               });
               if (saved) successCount++;
-            }
-          }
-        } catch {}
+              else failure = 'The bank did not save the question.';
+            } else failure = 'Question failed quality checks.';
+          } else failure = generationFailureHint(json.data?.rateLimit);
+        } catch (error) {
+          failure = generationFailureHint(error);
+        }
 
         if (i < DIVERSE_TARGETS.length - 1) {
-          setBulkSeedProgress(`Throttling 2s for rate limits (${i + 1}/5 generated)...`);
+          setBulkSeedProgress(`Throttling 2s for rate limits (${successCount}/5 saved)...`);
           await new Promise((r) => setTimeout(r, 2000));
         }
       }
@@ -451,12 +473,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       if (successCount > 0) {
         setDataMessage({
           success: true,
-          text: `Successfully generated and saved ${successCount}/5 verified questions for "${targetTaskName}" (${practiceMode === 'coach' ? 'Coach Mode' : 'Exam Mode'}) to IndexedDB & Firestore!`,
+          text: `Successfully generated and saved ${successCount}/5 verified questions for "${targetTaskName}" (${practiceMode === 'coach' ? 'Coach Mode' : 'Exam Mode'}). ${failure}`,
         });
       } else {
         setDataMessage({
           success: false,
-          text: `Bulk generation finished but 0 valid questions were saved (check question quality, API quota or key validity).`,
+          text: `0/5 questions saved. ${failure}`,
         });
       }
     } catch (err: any) {
@@ -927,6 +949,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </p>
           </div>
 
+          <LocalReviewSettings config={localConfig} onChange={setLocalConfig} disabled={isBulkSeeding} />
+          <p className="text-sm font-semibold" role="status">
+            Seed +5 uses {useRouter ? (localConfig ? 'FreeLLMAPI only · Two models must agree' : 'FreeLLMAPI · Reconnect above') : 'Studio provider keys'}.
+          </p>
           {/* Primary Action Row: Seed +5 AI Questions & Pre-Cache Audio */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="p-3 bg-white border border-slate-200 rounded-xl space-y-2">
