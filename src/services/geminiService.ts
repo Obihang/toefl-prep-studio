@@ -32,13 +32,19 @@ const lastFailure: Record<string, string> = {};
 function failureLabel(error: any): string {
   const status = Number(error?.status || error?.statusCode);
   const message = String(error?.message || '');
+  switch (error?.fallbackData?.failureKind) {
+    case 'invalid': return 'Invalid response';
+    case 'empty': return 'Empty response';
+    case 'timeout': return 'Timeout';
+    case 'network': return 'Network error';
+  }
   if (status === 429) return 'Rate limit or quota';
   if ([401, 403].includes(status)) return 'Access denied';
   if (status === 402) return 'Billing';
   if (error?.name === 'AbortError' || /timeout|timed out/i.test(message)) return 'Timeout';
   if (error instanceof SyntaxError || /invalid question|validation gate|garbled/i.test(message)) return 'Invalid response';
   if (Number.isInteger(status) && status >= 400 && status < 600) return `HTTP ${status}`;
-  return 'Request failed';
+  return error?.fallbackData ? 'Generation failed' : 'Request failed';
 }
 
 let roundRobinCounter = 0;
@@ -653,7 +659,7 @@ export async function callBackendGenerate(
         const err: any = new Error(
           res.data.fallbackReason || `Provider ${provider} returned fallback`
         );
-        err.status = res.data.isQuotaExhausted ? 429 : 500;
+        err.status = res.data.isQuotaExhausted ? 429 : res.data.providerStatus;
         err.fallbackData = res.data;
         err.providerChainExhausted = true;
         throw err;
@@ -692,7 +698,7 @@ export async function callBackendGenerate(
         };
       }
       return res;
-    });
+    }, 'generator', 19000); // Two 8s model attempts plus transport time.
     // Release the generation provider before requesting a separate review.
     const data = await checkGeneratedTask(taskType, generated.data);
     return { ...generated, data };

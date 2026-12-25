@@ -1351,6 +1351,7 @@ Return JSON format: {"title": "Academic Discussion Board", "professorName": "Pro
 
         let providerModelErr: any = null;
         for (const modelToUse of modelsToTry) {
+          let receivedContent = false;
           try {
             const { text, modelUsed } = await callOpenAiCompatibleChat({
               provider: candidate.provider,
@@ -1364,15 +1365,18 @@ Return JSON format: {"title": "Academic Discussion Board", "professorName": "Pro
               responseJson: true,
             });
 
+            receivedContent = true;
             const parsed = cleanAndExtractJson(text);
             const normalized = normalizeTask(taskType, { ...parsed, coachMode: isCoachMode });
             const result = schema.parse(normalized);
             clearProviderCooldown(candidate.provider);
             return { ...result, isFallback: false, modelUsed, providerUsed: candidate.provider };
           } catch (mErr: any) {
-            providerModelErr = mErr;
+            providerModelErr = receivedContent
+              ? Object.assign(new Error('Generated question failed validation'), { invalidQuestion: true })
+              : mErr;
             const status = getStatus(mErr);
-            if (status === 401 || status === 403 || isKeyError(mErr)) {
+            if (!receivedContent && (status === 401 || status === 402 || status === 403 || isKeyError(mErr))) {
               throw mErr;
             }
           }
@@ -1432,6 +1436,16 @@ Return JSON format: {"title": "Academic Discussion Board", "professorName": "Pro
   const isQuota = isQuotaExhaustedError(lastError) || getStatus(lastError) === 429;
   const rateLimit = isQuota ? parseRateLimitFromError(lastError) : undefined;
   const errMsg = extractErrorMessage(lastError, 'AI Service');
+  // A curated fallback is returned over HTTP 200. Preserve the actual cause separately.
+  const status = getStatus(lastError);
+  const failure = {
+    providerStatus: status >= 400 && status <= 599 ? status : undefined,
+    failureKind: lastError?.name === 'AbortError' ? 'timeout'
+      : lastError?.invalidQuestion || lastError instanceof SyntaxError || lastError instanceof z.ZodError ? 'invalid'
+      : /^Empty response received|^Model returned an empty response/i.test(lastError?.message || '') ? 'empty'
+      : lastError?.message === 'fetch failed' ? 'network'
+      : undefined,
+  };
 
   if (isCoachMode) {
     const canonicalType = canonicalizeTaskType(taskType);
@@ -1443,6 +1457,7 @@ Return JSON format: {"title": "Academic Discussion Board", "professorName": "Pro
         isFallback: true,
         isQuotaExhausted: isQuota,
         rateLimit,
+        ...failure,
         fallbackReason: errMsg,
         modelUsed: 'Curated Coach & Marathon Question Bank',
       };
@@ -1458,6 +1473,7 @@ Return JSON format: {"title": "Academic Discussion Board", "professorName": "Pro
     isFallback: true,
     isQuotaExhausted: isQuota,
     rateLimit,
+    ...failure,
     fallbackReason: errMsg,
     modelUsed: 'Curated ETS TOEFL Question Bank',
   };
