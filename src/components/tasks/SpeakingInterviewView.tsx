@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import { parseDialogueLine } from '../../utils/voices';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { markUserAiRequest } from '../../utils/userActivity';
@@ -95,6 +96,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
   }, [isTranscriberModalOpen]);
 
   const [playingRecordingQIndex, setPlayingRecordingQIndex] = useState<number | null>(null);
+  const { submitTime, isPaused } = useAttemptTiming(activeAudioIdx !== null || loadingAudioIdx !== null || activeMicIdx !== null || micStatus !== 'idle' || playingRecordingQIndex !== null);
   const activePlayingKeyRef = useRef<string | null>(null);
   const questionAudioRef = useRef<HTMLAudioElement | null>(null);
   const recordingAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -355,6 +357,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     mode: 'local' | 'ai' = hasAnyStoredApiKey() ? 'ai' : 'local',
     overrideAnswers?: Record<string | number, any>
   ) => {
+    const timing = submitTime();
     if (mode === 'ai') {
       markUserAiRequest();
     }
@@ -506,7 +509,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         maxScore: 30,
         scaledScore30: scaled,
         bandScore6: band6,
-        timeSpentSeconds: 240,
+        ...timing,
         studentResponse: formattedTranscript,
         feedbackSummary:
           evalData.summary ||
@@ -626,7 +629,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
               behavior: 'smooth',
               block: 'center',
             });
-            handlePlayQuestion(nextIdx);
+            if (!isPaused()) handlePlayQuestion(nextIdx);
           }, 500);
         } else if (qIdx >= task.questions.length - 1) {
           setStep('done');

@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import { parseDialogueLine } from '../../utils/voices';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { markUserAiRequest } from '../../utils/userActivity';
@@ -76,6 +77,7 @@ export const ListenRepeatView: React.FC<Props> = ({
   const [isTranscriberModalOpen, setIsTranscriberModalOpen] = useState(false);
   const [isAnyModelCached, setIsAnyModelCached] = useState<boolean>(true);
   const [playingRecordingIdx, setPlayingRecordingIdx] = useState<number | null>(null);
+  const { submitTime, isPaused } = useAttemptTiming(activeAudioIdx !== null || loadingAudioIdx !== null || activeMicIdx !== null || micStatus !== 'idle' || playingRecordingIdx !== null);
 
   useEffect(() => {
     const checkCached = async () => {
@@ -627,6 +629,7 @@ export const ListenRepeatView: React.FC<Props> = ({
 
 
   const handleCheck = async (index: number, customTranscript?: string) => {
+    const timing = submitTime();
     // If mic is running, stop it first and await its audioBlob before finalizing
     if (activeMicIdx === index && voiceSessionRef.current) {
       await stopSpeechRecognition(index);
@@ -704,7 +707,7 @@ export const ListenRepeatView: React.FC<Props> = ({
         maxScore: sessionResult.maxRawScore35,
         scaledScore30: sessionResult.scaledScore30,
         bandScore6: sessionResult.overallBand,
-        timeSpentSeconds: 120,
+        ...timing,
         studentResponse: formattedRepetition,
         feedbackSummary: `Listen & Repeat: Band ${sessionResult.overallBand.toFixed(1)}/6.0 (${sessionResult.cefrLevel}) · Cumulative Rubric Score ${sessionResult.totalRawScore35}/${sessionResult.maxRawScore35} (Avg ${sessionResult.avgScore5.toFixed(1)}/5.0) · ${sessionResult.overallAccuracyPercent}% Word Accuracy`,
         modelAnswer: targetModelText,
@@ -732,7 +735,7 @@ export const ListenRepeatView: React.FC<Props> = ({
           behavior: 'smooth',
           block: 'center',
         });
-        handlePlay(nextIdx);
+        if (!isPaused()) handlePlay(nextIdx);
       }, 500);
     } else if (index === task.sentences.length - 1) {
       setTimeout(() => {

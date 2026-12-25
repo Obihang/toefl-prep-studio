@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
@@ -120,6 +121,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
   const [chooseResponseSubmitted, setChooseResponseSubmitted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const { submitTime } = useAttemptTiming(isPlaying || isLoadingAudio);
   const [showTranscript, setShowTranscript] = useState(false);
   const [playCounts, setPlayCounts] = useState<Record<number, number>>({});
   const [audioSpeed, setAudioSpeed] = useState<number>(1.0);
@@ -373,7 +375,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
       score: correctTotal,
       maxScore: totalItems,
       scaledScore30: scaledScore,
-      timeSpentSeconds: totalItems * 20,
+      ...submitTime(),
       feedbackSummary: `Scored ${correctTotal}/${totalItems} on Listen & Choose a Response`,
     });
 

@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import { parseDialogueLine } from '../../utils/voices';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -121,6 +122,7 @@ export const ListeningDialogueView: React.FC<Props> = ({
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const [playingExcerptIdx, setPlayingExcerptIdx] = useState<number | null>(null);
   const [loadingExcerptIdx, setLoadingExcerptIdx] = useState<number | null>(null);
+  const { submitTime } = useAttemptTiming(isPlaying || playingExcerptIdx !== null || loadingExcerptIdx !== null);
   const [showTranscript, setShowTranscript] = useState(false);
   const [playCount, setPlayCount] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
@@ -704,7 +706,7 @@ export const ListeningDialogueView: React.FC<Props> = ({
       score: correctCount,
       maxScore: total,
       scaledScore30: scaledScore,
-      timeSpentSeconds: 150,
+      ...submitTime(),
       feedbackSummary: `Listening comprehension: scored ${correctCount}/${total} (${Math.round((correctCount / total) * 100)}%)`,
     });
     onComplete?.(scaledScore);

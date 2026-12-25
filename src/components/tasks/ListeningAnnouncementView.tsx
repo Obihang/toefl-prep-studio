@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
@@ -88,6 +89,7 @@ export const ListeningAnnouncementView: React.FC<Props> = ({
 
   const [playingExcerptIdx, setPlayingExcerptIdx] = useState<number | null>(null);
   const [loadingExcerptIdx, setLoadingExcerptIdx] = useState<number | null>(null);
+  const { submitTime } = useAttemptTiming(isPlaying || isLoadingAudio || playingExcerptIdx !== null || loadingExcerptIdx !== null);
 
   const playbackSessionRef = useRef(0);
 
@@ -288,7 +290,7 @@ export const ListeningAnnouncementView: React.FC<Props> = ({
       score: correctCount,
       maxScore: total,
       scaledScore30: scaledScore,
-      timeSpentSeconds: 60,
+      ...submitTime(),
       feedbackSummary: `Scored ${correctCount}/${total} on campus announcement listening (${Math.round((correctCount / total) * 100)}%)`,
     });
 

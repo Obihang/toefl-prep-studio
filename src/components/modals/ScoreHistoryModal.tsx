@@ -172,7 +172,7 @@ export const ScoreHistoryModal: React.FC<Props> = ({ isOpen, onClose, onResetPro
       showNotification('No section practice history to export.', 'error');
       return;
     }
-    const headers = ['ID', 'Date', 'Section', 'TaskType', 'TaskTitle', 'ScaledScore30', 'BandScore6', 'TimeSpentSeconds'];
+    const headers = ['ID', 'Date', 'Section', 'TaskType', 'TaskTitle', 'ScaledScore30', 'BandScore6', 'TimeSpentSeconds', 'StartedAt', 'SubmittedAt'];
     const rows = history.map((r) => [
       r.id,
       r.date,
@@ -181,7 +181,7 @@ export const ScoreHistoryModal: React.FC<Props> = ({ isOpen, onClose, onResetPro
       `"${(r.taskTitle || '').replace(/"/g, '""')}"`,
       r.scaledScore30,
       r.bandScore6 || '',
-      r.timeSpentSeconds,
+      r.timeSpentSeconds, r.startedAt ?? '', r.submittedAt ?? '',
     ]);
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
@@ -558,7 +558,13 @@ export const ScoreHistoryModal: React.FC<Props> = ({ isOpen, onClose, onResetPro
                           <React.Fragment key={rec.id}>
                             <tr className="hover:bg-slate-50/50">
                               <td className="py-2 px-3 text-slate-400 font-mono whitespace-nowrap">
-                                {new Date(rec.date).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                {rec.startedAt && rec.submittedAt ? (
+                                  <div className="text-slate-600">
+                                    <div>Started {new Date(rec.startedAt).toLocaleString()}</div>
+                                    <div>Submitted {new Date(rec.submittedAt).toLocaleString()}</div>
+                                    <strong className="text-teal-800">Active {Math.floor(rec.timeSpentSeconds / 60)}m {rec.timeSpentSeconds % 60}s</strong>
+                                  </div>
+                                ) : new Date(rec.date).toLocaleString()}
                               </td>
                               <td className="py-2 px-3">
                                 <span className="font-medium text-slate-900">{rec.section}</span>

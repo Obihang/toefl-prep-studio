@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import React, { useState, useEffect } from 'react';
 import { WriteEmailTask } from '../../data/curatedQuestions';
 import { evaluateLocally, mergeAiAndLocalEvaluation } from '../../utils/localEvaluator';
@@ -45,6 +46,7 @@ export const WriteEmailView: React.FC<Props> = ({
   onChangeWritingTimerSeconds,
   coachMode = false,
 }) => {
+  const { submitTime, paused } = useAttemptTiming();
   const defaultSubject = `Inquiry regarding ${task.title}`;
   const [subject, setSubject] = useState(defaultSubject);
   const [body, setBody] = useState('');
@@ -149,13 +151,13 @@ export const WriteEmailView: React.FC<Props> = ({
 
   useEffect(() => {
     let timer: any = null;
-    if (isWritingTimerEnabled && isWritingTimerRunning && timeLeft > 0 && (coachMode || externalTimerSeconds === undefined)) {
+    if (!paused && isWritingTimerEnabled && isWritingTimerRunning && timeLeft > 0 && (coachMode || externalTimerSeconds === undefined)) {
       timer = setInterval(() => {
         setLocalTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
       }, 1000);
     }
     return () => clearInterval(timer);
-  }, [isWritingTimerEnabled, isWritingTimerRunning, timeLeft, externalTimerSeconds, coachMode]);
+  }, [paused, isWritingTimerEnabled, isWritingTimerRunning, timeLeft, externalTimerSeconds, coachMode]);
 
   useEffect(() => {
     let interval: any = null;
@@ -192,6 +194,7 @@ export const WriteEmailView: React.FC<Props> = ({
   const isWithinTarget = wordCount >= 80 && wordCount <= 130;
 
   const handleEvaluate = async (mode: 'local' | 'ai' = hasAnyStoredApiKey() ? 'ai' : 'local') => {
+    const timing = submitTime();
     // Automatically stop the countdown timer as soon as Evaluate Response is clicked
     setIsWritingTimerRunning(false);
 
@@ -283,7 +286,7 @@ export const WriteEmailView: React.FC<Props> = ({
         maxScore: 30,
         scaledScore30: scaled,
         bandScore6: band6,
-        timeSpentSeconds: Math.max(10, OFFICIAL_EMAIL_TIME_SECONDS - timeLeft),
+        ...timing,
         studentResponse: `Subject: ${subject}\n\n${body}`,
         feedbackSummary:
           evalData.summary ||

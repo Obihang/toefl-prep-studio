@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -67,6 +68,7 @@ export const DailyLifeView: React.FC<Props> = ({
   footerBarClassName = 'flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200',
   coachMode = false,
 }) => {
+  const { submitTime } = useAttemptTiming();
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [activeQuestionIdx, setActiveQuestionIdx] = useState<number>(0);
@@ -129,7 +131,7 @@ export const DailyLifeView: React.FC<Props> = ({
       score: correctCount,
       maxScore: total,
       scaledScore30: scaledScore,
-      timeSpentSeconds: 120,
+      ...submitTime(),
       feedbackSummary: `Scored ${correctCount}/${total} on real-world document reading (${Math.round((correctCount / total) * 100)}%)`,
     });
 

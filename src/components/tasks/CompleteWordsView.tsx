@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import React, { useState, useEffect, useRef } from 'react';
 import { CompleteWordsTask } from '../../data/curatedQuestions';
 import { CheckCircle2, RotateCcw, ArrowRight, Keyboard } from 'lucide-react';
@@ -74,6 +75,7 @@ export function isAcceptedCTestAnswer(prefix: string, userValue: string, solutio
 }
 
 export const CompleteWordsView: React.FC<Props> = ({ task, onNextTask, onComplete, coachMode = false }) => {
+  const { submitTime } = useAttemptTiming();
   const [blanks, setBlanks] = useState<BlankItem[]>([]);
   const [segments, setSegments] = useState<Array<{ type: 'text' | 'blank'; value: string; blankIndex?: number }>>([]);
   const [checked, setChecked] = useState(false);
@@ -178,7 +180,7 @@ export const CompleteWordsView: React.FC<Props> = ({ task, onNextTask, onComplet
       score: correctCount,
       maxScore: blanks.length,
       scaledScore30: scaledScore,
-      timeSpentSeconds: 60,
+      ...submitTime(),
       feedbackSummary: `Complete the Words: scored ${correctCount}/${blanks.length} content words (${Math.round((correctCount / blanks.length) * 100)}%)`,
     });
     onComplete?.(scaledScore);

@@ -27,6 +27,7 @@ export function localDay(value: string | number | Date) {
 
 export function dailyProgress(day: string, history: PracticeRecord[], exams: FullMockExamResult[], notes: Mistake[]) {
   const attempts = history.filter(r => localDay(r.date) === day).map(r => ({
+    startedAt: r.startedAt, submittedAt: r.submittedAt, activeSeconds: r.startedAt ? r.timeSpentSeconds : undefined,
     date: r.date, section: r.section, taskType: r.taskType, title: r.taskTitle,
     score: r.score, maxScore: r.maxScore, rawScore: r.rawScore, rawMaxScore: r.rawMaxScore,
     scaledScore30: r.scaledScore30, bandScore6: r.bandScore6, estimatedSeconds: r.timeSpentSeconds,

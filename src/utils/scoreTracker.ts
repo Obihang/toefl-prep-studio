@@ -7,6 +7,8 @@ export interface PracticeRecord {
   taskTitle: string;
   section: 'Reading' | 'Listening' | 'Speaking' | 'Writing';
   date: string;
+  startedAt?: string;
+  submittedAt?: string;
   score: number;
   maxScore: number;
   rawScore?: number;
@@ -82,7 +84,7 @@ export function sanitizePracticeRecord(raw: any): { record: PracticeRecord; chan
     maxScore: 30,
     scaledScore30: scaled30,
     bandScore6,
-    timeSpentSeconds: Number(raw?.timeSpentSeconds || 60),
+    timeSpentSeconds: Number(raw?.timeSpentSeconds ?? 60),
     studentResponse: typeof raw?.studentResponse === 'string' ? raw.studentResponse : undefined,
     feedbackSummary: typeof raw?.feedbackSummary === 'string' ? raw.feedbackSummary : (typeof raw?.feedback === 'string' ? raw.feedback : undefined),
     grammarErrors: Array.isArray(raw?.grammarErrors) ? raw.grammarErrors : undefined,
@@ -279,7 +281,7 @@ export async function savePracticeRecord(
     rawScore: record.rawScore ?? record.score,
     rawMaxScore: record.rawMaxScore ?? record.maxScore,
     id: 'rec-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-    date: new Date().toISOString(),
+    date: record.submittedAt ?? new Date().toISOString(),
   });
 
   // Always mark the question as completed (by both ID and title) in both Exam and Coach modes

@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useCallback } from 'react';
 import { ReadingPassageTask } from '../../data/curatedQuestions';
@@ -30,6 +31,7 @@ export const ReadingPassageView: React.FC<Props> = ({
   footerBarClassName = 'flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200',
   coachMode = false,
 }) => {
+  const { submitTime } = useAttemptTiming();
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [isHighlightMode, setIsHighlightMode] = useState(false);
@@ -92,7 +94,7 @@ export const ReadingPassageView: React.FC<Props> = ({
       score: correctCount,
       maxScore: total,
       scaledScore30: scaledScore,
-      timeSpentSeconds: 180,
+      ...submitTime(),
       feedbackSummary: `Scored ${correctCount}/${total} on passage comprehension (${Math.round((correctCount / total) * 100)}%)`,
     });
 

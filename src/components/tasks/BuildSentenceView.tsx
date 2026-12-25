@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import React, { useState, useEffect, useMemo } from 'react';
 import { BuildSentenceTask } from '../../data/curatedQuestions';
 import { RotateCcw, CheckCircle2, ArrowRight, HelpCircle, MessageSquare, User } from 'lucide-react';
@@ -69,6 +70,7 @@ const SPEAKER_PAIRS = [
 ];
 
 export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplete, coachMode = false }) => {
+  const { submitTime } = useAttemptTiming();
   const normalizedItems = useMemo<NormalizedBuildSentenceItem[]>(() => {
     const rawItems = Array.isArray(task?.items)
       ? task.items
@@ -290,7 +292,7 @@ export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplet
         score: totalCorrect,
         maxScore: normalizedItems.length,
         scaledScore30: scaledScore,
-        timeSpentSeconds: 150,
+        ...submitTime(),
         feedbackSummary: `Build a Sentence: scored ${totalCorrect}/${normalizedItems.length} (${Math.round((totalCorrect / normalizedItems.length) * 100)}%)`,
       });
       onComplete?.(scaledScore);

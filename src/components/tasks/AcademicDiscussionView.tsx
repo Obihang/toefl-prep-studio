@@ -1,3 +1,4 @@
+import { useAttemptTiming } from '../useAttemptTiming';
 import React, { useState, useEffect } from 'react';
 import { AcademicDiscussionTask } from '../../data/curatedQuestions';
 import { evaluateLocally, mergeAiAndLocalEvaluation } from '../../utils/localEvaluator';
@@ -45,6 +46,7 @@ export const AcademicDiscussionView: React.FC<Props> = ({
   writingTimerSeconds: externalTimerSeconds,
   onChangeWritingTimerSeconds,
 }) => {
+  const { submitTime, paused } = useAttemptTiming();
   const [response, setResponse] = useState('');
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [evalSeconds, setEvalSeconds] = useState(0);
@@ -132,13 +134,13 @@ export const AcademicDiscussionView: React.FC<Props> = ({
 
   useEffect(() => {
     let timer: any = null;
-    if (isWritingTimerEnabled && isWritingTimerRunning && timeLeft > 0 && externalTimerSeconds === undefined) {
+    if (!paused && isWritingTimerEnabled && isWritingTimerRunning && timeLeft > 0 && externalTimerSeconds === undefined) {
       timer = setInterval(() => {
         setLocalTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
       }, 1000);
     }
     return () => clearInterval(timer);
-  }, [isWritingTimerEnabled, isWritingTimerRunning, timeLeft, externalTimerSeconds]);
+  }, [paused, isWritingTimerEnabled, isWritingTimerRunning, timeLeft, externalTimerSeconds]);
 
   useEffect(() => {
     let interval: any = null;
@@ -174,6 +176,7 @@ export const AcademicDiscussionView: React.FC<Props> = ({
   const isTargetMet = wordCount >= 100 && wordCount <= 150;
 
   const handleEvaluate = async (mode: 'local' | 'ai' = hasAnyStoredApiKey() ? 'ai' : 'local') => {
+    const timing = submitTime();
     // Automatically stop the countdown timer as soon as Evaluate Response is clicked
     setIsWritingTimerRunning(false);
 
@@ -266,7 +269,7 @@ export const AcademicDiscussionView: React.FC<Props> = ({
         maxScore: 30,
         scaledScore30: scaled,
         bandScore6: band6,
-        timeSpentSeconds: Math.max(10, OFFICIAL_DISCUSSION_TIME_SECONDS - timeLeft),
+        ...timing,
         studentResponse: response,
         feedbackSummary:
           evalData.summary ||
