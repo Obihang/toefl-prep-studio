@@ -168,6 +168,7 @@ export default function App() {
   const [level, setLevel] = useState<string>('all');
   const [topic, setTopic] = useState<string>('all');
   const [readingSkillFocus, setReadingSkillFocus] = useState<ReadingQuestionSkill>('all');
+  const [showSetupOptions, setShowSetupOptions] = useState<boolean>(false);
 
   const levelRef = React.useRef(level);
   levelRef.current = level;
@@ -442,7 +443,7 @@ export default function App() {
     const syncBank = async () => {
       await loadCuratedShard(currentTaskType, practiceMode);
       if (!isMounted) return;
-      selectRandomUnsolvedFromBank();
+      if (!interacted) selectRandomUnsolvedFromBank();
 
       const stats = await syncCuratedQuestionBank(practiceMode);
       if (isMounted) {
@@ -2079,7 +2080,7 @@ export default function App() {
     <div className="min-h-screen font-sans antialiased selection:bg-teal-200 selection:text-teal-950 flex flex-col motion-reduce:transition-none bg-[#fafaf8] text-slate-900">
       {/* Top Bar Contract: 3 Zones (Wordmark - 4 Nav Links - 1 Action CTA) */}
       {!timed && <header className="border-b border-slate-200 bg-white/95 backdrop-blur-xs sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-2 sm:px-6 min-h-16 flex flex-wrap items-center justify-between gap-2">
           {/* Zone 1: Bespoke 4-Skill Studio Crest & Wordmark */}
           <a
             href="/"
@@ -2090,7 +2091,7 @@ export default function App() {
           </a>
 
           {/* Zone 2: Clean text navigation links */}
-          <nav className="hidden md:flex items-center gap-6 text-xs sm:text-sm font-medium text-slate-600">
+          <nav className="order-last xl:order-none flex max-w-full overflow-x-auto whitespace-nowrap items-center gap-4 pb-2 xl:pb-0 text-xs sm:text-sm font-medium text-slate-600">
             <button
               onClick={() => {
                 setIsMockTest(false);
@@ -2165,7 +2166,7 @@ export default function App() {
                 title="Developer Admin Mode Active — Open Dev Console"
                 className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 bg-slate-900 hover:bg-slate-800 border border-amber-500/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-2xs"
               >
-                <span>🛠️ DEV ADMIN</span>
+                <span>🛠️<span className="sr-only sm:not-sr-only"> DEV ADMIN</span></span>
               </button>
             )}
             <button
@@ -2173,7 +2174,7 @@ export default function App() {
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <BarChart2 className="w-3.5 h-3.5" />
-              <span>Score History</span>
+              <span className="sr-only sm:not-sr-only">Score History</span>
             </button>
             <button
               onClick={() => {
@@ -2184,7 +2185,7 @@ export default function App() {
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <BarChart2 className="w-3.5 h-3.5" />
-              <span>Dashboard</span>
+              <span className="sr-only sm:not-sr-only">Dashboard</span>
             </button>
             <button
               onClick={() => setIsStatusModalOpen(true)}
@@ -2203,32 +2204,10 @@ export default function App() {
         {!timed && <>
         {!isMockTest && (
           <>
-            {/* Workspace Controls Deck: Task Type Segmented Bar */}
-            <section aria-label="Task Selection Bar" className="space-y-3">
-              {practiceMode === 'exam' && (
-                <div className="flex flex-wrap items-center gap-3 rounded-xl bg-teal-50 border border-teal-200 px-4 py-3">
-                  <label className="font-semibold text-sm">Timed {activeSection}
-                    <select className="ml-3 rounded-lg border bg-white p-2" value={minutes} onChange={e => setMinutes(Number(e.target.value))}>
-                      {[10, 20, 30, 45, 60, 90, 120].map(m => <option key={m} value={m}>{m} min</option>)}
-                    </select>
-                  </label>
-                  <label className="font-semibold text-sm">Focus
-                    <select className="ml-3 rounded-lg border bg-white p-2" value={timedFocus}
-                      onChange={e => setFocusType(e.target.value as TaskTypeId | '')}>
-                      <option value="">Whole section</option>
-                      {TASK_DEFINITIONS.filter(t => t.section === activeSection).map(t =>
-                        <option key={t.id} value={t.id}>{t.shortName} only</option>)}
-                    </select>
-                  </label>
-                  <button className="bg-teal-800 text-white px-4 py-2 rounded-lg font-semibold cursor-pointer hover:bg-teal-900"
-                    onClick={() => setTimedTypes(timedFocus ? [timedFocus] : [currentTaskType, ...sectionTasks.filter(t => t !== currentTaskType)])}>
-                    Start timed mode
-                  </button>
-                  <span className="text-sm text-teal-950">Unseen sets across all topics and levels. {timedFocus ? 'Only the chosen format will appear.' : 'Starts with the current format.'} Submit before time runs out.</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-4 flex-wrap">
-                <div className="flex items-center gap-3 flex-wrap">
+            {/* Workspace Controls Deck: Mode + Task Format + Compact Setup Summary */}
+            <section aria-label="Task Selection Bar" className="space-y-2.5">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2.5 flex-wrap">
                   <div
                     role="group"
                     aria-label="Practice Mode Switcher"
@@ -2262,30 +2241,44 @@ export default function App() {
                       <span>🎓 Coach &amp; Marathon Mode</span>
                     </button>
                   </div>
-                  <span className="text-xs text-slate-500 hidden lg:inline">
-                    {practiceMode === 'coach'
-                      ? 'Extended marathon volume, step-by-step hints, writing & speaking blueprints, and isolated Coach bank'
-                      : 'Select task format from official 2026 TOEFL iBT test specifications:'}
-                  </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-400">Current Section:</span>
-                  <span className="text-xs font-semibold text-teal-800 uppercase tracking-wider">
-                    {activeSection}
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs text-slate-500 hidden sm:inline">
+                    {level === 'all' ? 'All Levels' : LEVEL_LABELS[level as keyof typeof LEVEL_LABELS] || level}
+                    {' · '}
+                    {topic === 'all' ? 'All Topics' : TOPIC_LABELS[topic as keyof typeof TOPIC_LABELS] || topic}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowSetupOptions((prev) => !prev)}
+                    aria-expanded={showSetupOptions}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+                  >
+                    {showSetupOptions ? 'Hide Setup' : 'Setup & Timed Mode'}
+                  </button>
                 </div>
               </div>
 
-              {practiceMode === 'coach' && !isMockTest && (
-                <div className="px-3.5 py-2 bg-indigo-50/90 border border-indigo-200 rounded-xl flex items-center justify-between gap-3 flex-wrap text-xs text-indigo-950">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 bg-indigo-600 text-white font-bold rounded-md text-[10px] uppercase tracking-wider">
-                      Coach &amp; Marathon Bank
-                    </span>
-                    <span className="font-medium">
-                      Zero overlap with Exam Mode questions · Extended item counts · Interactive hints &amp; Band 6.0 blueprints enabled
-                    </span>
-                  </div>
+              {showSetupOptions && practiceMode === 'exam' && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl bg-teal-50 border border-teal-200 px-4 py-3">
+                  <label className="font-semibold text-xs sm:text-sm">Timed {activeSection}
+                    <select className="ml-2 rounded-lg border bg-white p-1.5 text-xs sm:text-sm" value={minutes} onChange={e => setMinutes(Number(e.target.value))}>
+                      {[10, 20, 30, 45, 60, 90, 120].map(m => <option key={m} value={m}>{m} min</option>)}
+                    </select>
+                  </label>
+                  <label className="font-semibold text-xs sm:text-sm">Focus
+                    <select className="ml-2 rounded-lg border bg-white p-1.5 text-xs sm:text-sm" value={timedFocus}
+                      onChange={e => setFocusType(e.target.value as TaskTypeId | '')}>
+                      <option value="">Whole section</option>
+                      {TASK_DEFINITIONS.filter(t => t.section === activeSection).map(t =>
+                        <option key={t.id} value={t.id}>{t.shortName} only</option>)}
+                    </select>
+                  </label>
+                  <button className="bg-teal-800 text-white px-3.5 py-1.5 text-xs sm:text-sm rounded-lg font-semibold cursor-pointer hover:bg-teal-900"
+                    onClick={() => setTimedTypes(timedFocus ? [timedFocus] : [currentTaskType, ...sectionTasks.filter(t => t !== currentTaskType)])}>
+                    Start timed mode
+                  </button>
                 </div>
               )}
 

@@ -124,4 +124,43 @@ assert.ok(
 );
 assert.equal(diagRes.listenRepeatDiagnostics[1].exactRepetition, true, 'Should ignore punctuation');
 
+// 8. Single-item Speaking regression checks: no card scrollIntoView & StepProgressBar used
+import fs from 'node:fs';
+import path from 'node:path';
+const lrView = fs.readFileSync(
+  path.resolve('src/components/tasks/ListenRepeatView.tsx'),
+  'utf8',
+);
+const siView = fs.readFileSync(
+  path.resolve('src/components/tasks/SpeakingInterviewView.tsx'),
+  'utf8',
+);
+assert.ok(!lrView.includes('scrollIntoView'), 'ListenRepeatView must not call scrollIntoView');
+assert.ok(!siView.includes('scrollIntoView'), 'SpeakingInterviewView must not call scrollIntoView');
+assert.ok(lrView.includes('StepProgressBar'), 'ListenRepeatView must use StepProgressBar');
+assert.ok(siView.includes('StepProgressBar'), 'SpeakingInterviewView must use StepProgressBar');
+
+// 8b. StepProgressBar horizontal-only scroll & readOnly semantics
+const stepBar = fs.readFileSync(
+  path.resolve('src/components/shared/StepProgressBar.tsx'),
+  'utf8',
+);
+assert.ok(!stepBar.includes('scrollIntoView'), 'StepProgressBar must not call scrollIntoView');
+assert.ok(stepBar.includes('container.scrollTo'), 'StepProgressBar must scroll overflow container horizontally');
+assert.ok(stepBar.includes("role={isInteractive ? 'tablist' : 'progressbar'}"), 'StepProgressBar must use progressbar for readOnly');
+
+// 8c. Exam review gating, partial Coach filtering, 500ms timer cancellation & STT failure handling
+assert.ok(lrView.includes('allSentencesChecked'), 'ListenRepeatView must gate Exam review on allSentencesChecked');
+assert.ok(lrView.includes('if (!allSentencesChecked && !st?.checked) return null;'), 'ListenRepeatView must hide unattempted items in partial Coach review');
+assert.ok(lrView.includes('clearPendingAutoAdvance') && lrView.includes('taskSessionIdRef'), 'ListenRepeatView must cancel stale 500ms auto-advance');
+
+assert.ok(siView.includes('allQuestionsAttempted'), 'SpeakingInterviewView must gate Exam review on allQuestionsAttempted');
+assert.ok(siView.includes('if (!allQuestionsAttempted && !ans) return null;'), 'SpeakingInterviewView must hide unattempted items in partial Coach review');
+assert.ok(siView.includes('if (sttFailed) {') && siView.includes('clearPendingAutoAdvance'), 'SpeakingInterviewView must not auto-advance or auto-grade on STT failure');
+
+// 9. Coach 12-sentence Listen & Repeat scoring & retention
+const coach12 = Array.from({ length: 12 }, (_, i) => `Sentence number ${i + 1} is spoken clearly.`);
+const coachRes = evaluateLocally('listen-repeat', { sentences: coach12 }, coach12);
+assert.equal(coachRes.listenRepeatDiagnostics?.length, 12, 'Should retain all 12 Coach sentences');
+
 console.log('compliance-2026-sim: ALL CHECKS PASSED');

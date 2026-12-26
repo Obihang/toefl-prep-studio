@@ -1,10 +1,11 @@
 import { useAttemptTiming } from '../useAttemptTiming';
 import { InterviewerAvatar } from './InterviewerAvatar';
+import { StepProgressBar } from '../shared/StepProgressBar';
 import { parseDialogueLine } from '../../utils/voices';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { markUserAiRequest } from '../../utils/userActivity';
 import { SpeakingInterviewTask } from '../../data/curatedQuestions';
-import { Mic, Play, Sparkles, AlertCircle, ArrowRight, Loader2, Headphones, Zap, RotateCcw } from 'lucide-react';
+import { Mic, Play, Sparkles, AlertCircle, ArrowRight, Loader2, Headphones, Zap, RotateCcw, MoreHorizontal, ChevronDown, ChevronUp } from 'lucide-react';
 import { OfflineTranscriberModal } from '../shared/OfflineTranscriberModal';
 import { checkModelCachedStatus, getWhisperModelChoice } from '../../utils/localWhisperStt';
 import {
@@ -58,7 +59,10 @@ export const SpeakingInterviewView: React.FC<Props> = ({
   const [, setStep] = useState<'idle' | 'speaking' | 'done'>('idle');
   const [answers, setAnswers] = useState<Record<string | number, any>>({});
   const answersRef = useRef<Record<string | number, any>>({});
-  const [showPromptText, setShowPromptText] = useState<boolean>(coachMode);
+  const [showPromptText, setShowPromptText] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<'practice' | 'review'>('practice');
+  const [showMoreMenu, setShowMoreMenu] = useState<boolean>(false);
+  const [expandedReviewIdx, setExpandedReviewIdx] = useState<number | null>(0);
 
   const [activeAudioIdx, setActiveAudioIdx] = useState<number | null>(null);
   const [loadingAudioIdx, setLoadingAudioIdx] = useState<number | null>(null);
@@ -80,6 +84,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
   const [evalError, setEvalError] = useState<string | null>(null);
   const [isBenchmarkOpen, setIsBenchmarkOpen] = useState(true);
   const [audioBlobs, setAudioBlobs] = useState<Record<number, Blob>>({});
+  const [transcribeErrors, setTranscribeErrors] = useState<Record<number, string | null>>({});
   const [audioErrors, setAudioErrors] = useState<Record<number, string | null>>({});
 
   const [isTranscriberModalOpen, setIsTranscriberModalOpen] = useState(false);
@@ -87,6 +92,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
 
   const blobsRef = useRef<Record<number, Blob>>({});
   const hasCompletedRef = useRef<boolean>(false);
+  const gradingRef = useRef(false);
 
   useEffect(() => {
     const checkCached = async () => {
@@ -103,10 +109,22 @@ export const SpeakingInterviewView: React.FC<Props> = ({
   const questionAudioRef = useRef<HTMLAudioElement | null>(null);
   const recordingAudioRef = useRef<HTMLAudioElement | null>(null);
   const playbackSessionIdRef = useRef<number>(0);
+  const taskSessionIdRef = useRef<number>(0);
+  const autoAdvanceTimerRef = useRef<number | null>(null);
+  const viewModeRef = useRef<'practice' | 'review'>(viewMode);
+  viewModeRef.current = viewMode;
   const voiceSessionRef = useRef<VoiceSession | null>(null);
+
+  const clearPendingAutoAdvance = useCallback(() => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+  }, []);
 
   const stopAllAudio = useCallback(() => {
     playbackSessionIdRef.current++;
+    clearPendingAutoAdvance();
     if (recordingAudioRef.current) {
       try {
         recordingAudioRef.current.pause();
@@ -130,13 +148,21 @@ export const SpeakingInterviewView: React.FC<Props> = ({
 
   // Always start 100% clean on mount or task change (no old draft restoration across reloads)
   useEffect(() => {
+    taskSessionIdRef.current++;
+    gradingRef.current = false;
+    setIsEvaluating(false);
+    clearPendingAutoAdvance();
     hasCompletedRef.current = false;
     blobsRef.current = {};
     setCurrentQIndex(0);
     setStep('idle');
     setEvaluationResult(null);
     setEvalError(null);
-    setShowPromptText(coachMode);
+    setShowPromptText(false);
+    setViewMode('practice');
+    setExpandedReviewIdx(0);
+    setShowMoreMenu(false);
+    setTranscribeErrors({});
     answersRef.current = {};
     setAnswers({});
     setAudioBlobs({});
@@ -146,9 +172,11 @@ export const SpeakingInterviewView: React.FC<Props> = ({
       localStorage.removeItem(draftStorageKey);
     } catch {}
     return () => {
+      taskSessionIdRef.current++;
+      clearPendingAutoAdvance();
       stopAllAudio();
     };
-  }, [task.id, task.title, stopAllAudio, coachMode]);
+  }, [task.id, task.title, stopAllAudio, clearPendingAutoAdvance, coachMode]);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -256,12 +284,6 @@ export const SpeakingInterviewView: React.FC<Props> = ({
 
   const handlePlayQuestion = async (qIdx: number) => {
     setCurrentQIndex(qIdx);
-    setTimeout(() => {
-      document.getElementById(`interview-question-${qIdx}`)?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
-    }, 80);
 
     const itemKey = `question_${qIdx}`;
     const wasPlayingThis = activePlayingKeyRef.current === itemKey;
@@ -338,9 +360,12 @@ export const SpeakingInterviewView: React.FC<Props> = ({
               if (activePlayingKeyRef.current === itemKey) activePlayingKeyRef.current = null;
               setActiveAudioIdx(null);
               setLoadingAudioIdx(null);
-              if (autoStartRef.current) {
+              if (autoStartRef.current && viewModeRef.current === 'practice') {
                 await playRecordingBeep();
-                if (playbackSessionIdRef.current === currentSession) {
+                if (
+                  playbackSessionIdRef.current === currentSession &&
+                  viewModeRef.current === 'practice'
+                ) {
                   handleToggleMicRef.current(qIdx);
                 }
               }
@@ -367,35 +392,21 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     }
   };
 
+  const complete = (responses: Record<string | number, any>) =>
+    task.questions.length > 0 && task.questions.every((_, i) =>
+      typeof responses[i] === 'string' && responses[i].trim().length > 0);
+
   const handleEvaluateAI = async (
     mode: 'local' | 'ai' = hasAnyStoredApiKey() ? 'ai' : 'local',
     overrideAnswers?: Record<string | number, any>
   ) => {
+    const effectiveAnswers = overrideAnswers || answersRef.current;
+    if (!complete(effectiveAnswers) || gradingRef.current || isPaused()) return;
+    gradingRef.current = true;
+    const gradeSession = taskSessionIdRef.current;
+    clearPendingAutoAdvance();
     const timing = submitTime();
-    if (mode === 'ai') {
-      markUserAiRequest();
-    }
-    if (voiceSessionRef.current && activeMicIdx !== null) {
-      const prevSession = voiceSessionRef.current;
-      voiceSessionRef.current = null;
-      try {
-        await prevSession.stop();
-      } catch {}
-      setActiveMicIdx(null);
-      setMicStatus('idle');
-    }
-
-    const effectiveAnswers = overrideAnswers || answersRef.current || answers;
-    const hasAnyAnswer = task.questions.some((_, i) => {
-      const a = effectiveAnswers[i];
-      return typeof a === 'string' && a.trim().length > 0;
-    });
-
-    if (!hasAnyAnswer) {
-      setEvalError('Please provide a spoken or typed response to at least one question before requesting evaluation.');
-      return;
-    }
-
+    if (mode === 'ai') markUserAiRequest();
     setIsEvaluating(true);
     setEvalError(null);
 
@@ -488,6 +499,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
       }
     }
 
+    if (taskSessionIdRef.current !== gradeSession) return;
     if (evalData) {
       setEvaluationResult({ ...evalData, submissionData });
 
@@ -501,6 +513,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
               correction.corrected,
               correction.explanation || 'Speaking grammar & lexical refinement'
             );
+            if (taskSessionIdRef.current !== gradeSession) return;
           }
         }
       }
@@ -543,14 +556,51 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         onComplete?.(scaled);
       }
 
-      setTimeout(() => {
-        document.getElementById('interview-evaluation-result')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }, 150);
+      setViewMode('review');
+      setExpandedReviewIdx(0);
     }
+    gradingRef.current = false;
     setIsEvaluating(false);
+  };
+
+  const advanceAfterAnswer = (qIdx: number, sessionAtStop: number) => {
+    if (isPaused() || !answersRef.current[qIdx]?.trim()) return;
+    // Auto-Flow advancement to next question (Q1 -> Q2 -> Q3 -> Q4) or final evaluation
+    if (autoStartRef.current && taskSessionIdRef.current === sessionAtStop) {
+      if (qIdx + 1 < task.questions.length) {
+        const nextIdx = qIdx + 1;
+        setCurrentQIndex(nextIdx);
+        clearPendingAutoAdvance();
+        autoAdvanceTimerRef.current = window.setTimeout(() => {
+          autoAdvanceTimerRef.current = null;
+          if (
+            taskSessionIdRef.current !== sessionAtStop ||
+            isPaused() ||
+            viewModeRef.current !== 'practice'
+          ) {
+            return;
+          }
+          handlePlayQuestion(nextIdx);
+        }, 500);
+      } else if (qIdx >= task.questions.length - 1) {
+        const allAttemptedNow = complete(answersRef.current);
+        if (allAttemptedNow) {
+          setStep('done');
+          setViewMode('review');
+          clearPendingAutoAdvance();
+          autoAdvanceTimerRef.current = window.setTimeout(() => {
+            autoAdvanceTimerRef.current = null;
+            if (
+              taskSessionIdRef.current !== sessionAtStop ||
+              isPaused()
+            ) {
+              return;
+            }
+            handleEvaluateAI(hasAnyStoredApiKey() ? 'ai' : 'local', answersRef.current);
+          }, 300);
+        }
+      }
+    }
   };
 
   const handleToggleMic = async (qIdx: number) => {
@@ -560,15 +610,19 @@ export const SpeakingInterviewView: React.FC<Props> = ({
 
     // If currently recording this question, stop and finalize transcript
     if (activeMicIdx === qIdx && voiceSessionRef.current) {
+      const sessionAtStop = taskSessionIdRef.current;
       const activeSession = voiceSessionRef.current;
       voiceSessionRef.current = null;
       setMicStatus('transcribing');
 
       let finalTranscript = '';
       let finalMetrics: SpeakingMetrics | undefined = undefined;
+      let sttFailed = false;
+      let sttErrorMessage = '';
 
       try {
         const result = await activeSession.stop();
+        if (taskSessionIdRef.current !== sessionAtStop) return;
         if (result.audioBlob) {
           blobsRef.current[qIdx] = result.audioBlob;
           setAudioBlobs((prev) => ({
@@ -588,6 +642,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         if (!finalTranscript && !result.isSilent && result.audioBlob && result.audioBlob.size > 500) {
           try {
             const sttRes = await transcribeAudioBlob(result.audioBlob);
+            if (taskSessionIdRef.current !== sessionAtStop) return;
             const { transcript: cleanedStt } = filterWhisperHallucinations(
               sttRes.transcript || '',
               sttRes.words || []
@@ -603,7 +658,12 @@ export const SpeakingInterviewView: React.FC<Props> = ({
                   task.questions[qIdx]?.responseTimeSeconds || 45
                 );
             }
-          } catch (sttErr) {
+          } catch (sttErr: any) {
+            if (taskSessionIdRef.current !== sessionAtStop) return;
+            sttFailed = true;
+            sttErrorMessage =
+              sttErr?.message ||
+              'Speech transcription failed. Your audio was saved — click Retry STT or re-record.';
             console.warn('[SpeakingInterview] transcribeAudioBlob fallback notice:', sttErr);
           }
         }
@@ -616,16 +676,34 @@ export const SpeakingInterviewView: React.FC<Props> = ({
           finalTranscript = cleanedExisting.trim();
         }
 
-        const updatedAnswers = {
-          ...answersRef.current,
-          [qIdx]: finalTranscript,
-          ...(finalMetrics ? { [`metrics_${qIdx}`]: finalMetrics } : {}),
-        };
-        answersRef.current = updatedAnswers;
-        setAnswers(updatedAnswers);
+        if (!finalTranscript && !result.isSilent) {
+          sttFailed = true;
+          sttErrorMessage = result.error || sttErrorMessage || 'No transcript returned. Retry or record again.';
+        }
+
+        if (taskSessionIdRef.current !== sessionAtStop) return;
+
+        if (sttFailed && !finalTranscript) {
+          setTranscribeErrors((prev) => ({ ...prev, [qIdx]: sttErrorMessage }));
+          setMicNotice(sttErrorMessage);
+        } else {
+          setTranscribeErrors((prev) => ({ ...prev, [qIdx]: null }));
+          const updatedAnswers = {
+            ...answersRef.current,
+            [qIdx]: finalTranscript,
+            ...(finalMetrics ? { [`metrics_${qIdx}`]: finalMetrics } : {}),
+          };
+          answersRef.current = updatedAnswers;
+          setAnswers(updatedAnswers);
+        }
       } catch (err: any) {
-        setMicNotice(err.message || 'Failed to process voice recording');
+        if (taskSessionIdRef.current !== sessionAtStop) return;
+        sttFailed = true;
+        sttErrorMessage = err?.message || 'Failed to process voice recording';
+        setTranscribeErrors((prev) => ({ ...prev, [qIdx]: sttErrorMessage }));
+        setMicNotice(sttErrorMessage);
       } finally {
+        if (taskSessionIdRef.current !== sessionAtStop) return;
         setActiveMicIdx(null);
         setMicStatus('idle');
         setAudioLevel(0);
@@ -633,38 +711,12 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         playChime(440, 250);
       }
 
-      // Auto-Flow advancement to next question (Q1 -> Q2 -> Q3 -> Q4) or final evaluation
-      if (autoStartRef.current) {
-        if (qIdx + 1 < task.questions.length) {
-          const nextIdx = qIdx + 1;
-          setCurrentQIndex(nextIdx);
-          setTimeout(() => {
-            document.getElementById(`interview-question-${nextIdx}`)?.scrollIntoView({
-              behavior: 'smooth',
-              block: 'center',
-            });
-            if (!isPaused()) handlePlayQuestion(nextIdx);
-          }, 500);
-        } else if (qIdx >= task.questions.length - 1) {
-          setStep('done');
-          const hasAnySpoken = task.questions.some((_, i) => {
-            const val = answersRef.current[i];
-            return typeof val === 'string' && val.trim().length > 0;
-          });
-          if (hasAnySpoken) {
-            setTimeout(() => {
-              handleEvaluateAI(hasAnyStoredApiKey() ? 'ai' : 'local', answersRef.current);
-            }, 300);
-          } else {
-            setTimeout(() => {
-              document.getElementById('interview-evaluation-result')?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'center',
-              });
-            }, 200);
-          }
-        }
+      // Do NOT auto-advance or auto-grade a partial interview after a technical transcription failure
+      if (sttFailed) {
+        return;
       }
+
+      advanceAfterAnswer(qIdx, sessionAtStop);
       return;
     }
 
@@ -801,22 +853,6 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     });
   };
 
-  // Auto-scroll to the active question card whenever currentQIndex, activeMicIdx, or activeAudioIdx changes
-  useEffect(() => {
-    const activeIdx =
-      activeMicIdx !== null
-        ? activeMicIdx
-        : activeAudioIdx !== null
-        ? activeAudioIdx
-        : currentQIndex;
-    if (activeIdx > 0 || activeMicIdx !== null || activeAudioIdx !== null) {
-      document.getElementById(`interview-question-${activeIdx}`)?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
-    }
-  }, [currentQIndex, activeMicIdx, activeAudioIdx]);
-
   // Press Enter while recording to immediately stop recording and trigger transcription
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -830,9 +866,137 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [activeMicIdx, micStatus]);
 
+  const activeIdx = Math.min(
+    activeMicIdx !== null ? activeMicIdx : activeAudioIdx !== null ? activeAudioIdx : currentQIndex,
+    Math.max(0, task.questions.length - 1),
+  );
+  const qItem = task.questions[activeIdx];
+  const isAudioPlayingThis = activeAudioIdx === activeIdx;
+  const isLoadingAudioThis = loadingAudioIdx === activeIdx;
+  const isRecordingThis = activeMicIdx === activeIdx && micStatus === "listening";
+  const isTranscribingThis = activeMicIdx === activeIdx && micStatus === "transcribing";
+  const isBusy =
+    activeAudioIdx !== null ||
+    loadingAudioIdx !== null ||
+    activeMicIdx !== null ||
+    playingRecordingQIndex !== null ||
+    micStatus !== "idle";
+  const qAnswer = typeof answers[activeIdx] === "string" ? answers[activeIdx] : "";
+  const answeredCount = task.questions.filter((_, i) => typeof answers[i] === "string" && answers[i].trim().length > 0).length;
+  const allQuestionsAttempted = task.questions.length > 0 && answeredCount === task.questions.length;
+  const canEnterReview = !isBusy && (coachMode ? answeredCount > 0 : allQuestionsAttempted);
+
+  const handleRetryTranscription = async (qIdx: number) => {
+    const blob = blobsRef.current[qIdx];
+    if (!blob) return;
+    const sessionAtRetry = taskSessionIdRef.current;
+    setActiveMicIdx(qIdx);
+    setMicStatus('transcribing');
+    setMicNotice(null);
+    try {
+      const sttRes = await transcribeAudioBlob(blob);
+      if (taskSessionIdRef.current !== sessionAtRetry) return;
+      const { transcript: cleaned } = filterWhisperHallucinations(
+        sttRes.transcript || '',
+        sttRes.words || [],
+      );
+      const finalTranscript = cleaned.trim();
+      if (!finalTranscript) {
+        const msg = 'No clear speech detected during retry. Please re-record this question.';
+        setTranscribeErrors((prev) => ({ ...prev, [qIdx]: msg }));
+        setMicNotice(msg);
+      } else {
+        const finalMetrics =
+          sttRes.metrics ||
+          calculateSpeakingMetrics(
+            sttRes.words || [],
+            finalTranscript,
+            (sttRes.durationMs || 0) / 1000,
+            task.questions[qIdx]?.responseTimeSeconds || 45,
+          );
+        setTranscribeErrors((prev) => ({ ...prev, [qIdx]: null }));
+        const updated = {
+          ...answersRef.current,
+          [qIdx]: finalTranscript,
+          [`metrics_${qIdx}`]: finalMetrics,
+        };
+        answersRef.current = updated;
+        setAnswers(updated);
+        advanceAfterAnswer(qIdx, sessionAtRetry);
+      }
+    } catch (err: any) {
+      if (taskSessionIdRef.current !== sessionAtRetry) return;
+      const msg = err?.message || 'Retry transcription failed.';
+      setTranscribeErrors((prev) => ({ ...prev, [qIdx]: msg }));
+      setMicNotice(msg);
+    } finally {
+      if (taskSessionIdRef.current !== sessionAtRetry) return;
+      setActiveMicIdx(null);
+      setMicStatus('idle');
+    }
+  };
+
+  const rawFormula = (qItem as any)?.speakingFormula;
+  const rawVocab = (qItem as any)?.topicVocabulary || (qItem as any)?.topicVocab;
+  const vocabList: any[] = Array.isArray(rawVocab)
+    ? rawVocab
+    : ["empirical evidence", "practical implementation", "long-term sustainability", "measurable impact"];
+  const rawStarters = (qItem as any)?.sentenceStarters;
+  const startersList: any[] = Array.isArray(rawStarters)
+    ? rawStarters
+    : [
+        "From my perspective, the most compelling factor is...",
+        "To illustrate this with a concrete example,...",
+      ];
+
+  const handleResetInterview = () => {
+    taskSessionIdRef.current++;
+    gradingRef.current = false;
+    setIsEvaluating(false);
+    if (voiceSessionRef.current) {
+      voiceSessionRef.current.abort();
+      voiceSessionRef.current = null;
+    }
+    setActiveMicIdx(null);
+    setMicStatus('idle');
+    stopAllAudio();
+    hasCompletedRef.current = false;
+    setTranscribeErrors({});
+    setAnswers({});
+    answersRef.current = {};
+    setAudioBlobs({});
+    blobsRef.current = {};
+    setEvaluationResult(null);
+    setEvalError(null);
+    setShowPromptText(false);
+    setCurrentQIndex(0);
+    setViewMode("practice");
+    setExpandedReviewIdx(0);
+  };
+
+  const handleStartAutoFlow = () => {
+    taskSessionIdRef.current++;
+    gradingRef.current = false;
+    setIsEvaluating(false);
+    stopAllAudio();
+    hasCompletedRef.current = false;
+    setTranscribeErrors({});
+    setAnswers({});
+    answersRef.current = {};
+    setAudioBlobs({});
+    blobsRef.current = {};
+    setEvaluationResult(null);
+    setEvalError(null);
+    setShowPromptText(false);
+    setCurrentQIndex(0);
+    setViewMode("practice");
+    setAutoStart(true);
+    autoStartRef.current = true;
+    handlePlayQuestion(0);
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Offline Transcriber Model Modal */}
+    <div className="space-y-4 max-w-3xl mx-auto">
       <OfflineTranscriberModal
         isOpen={isTranscriberModalOpen}
         onClose={() => setIsTranscriberModalOpen(false)}
@@ -842,594 +1006,471 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         }}
       />
 
-      <div className="border-b border-slate-200 pb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">{task.title}</h2>
+      {/* Compact Header & Primary Action */}
+      <div className="border-b border-slate-200 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight truncate">
+            {task.title}
+          </h2>
           <TaskSubtitleMeta
             task={task}
-            extra={`Interviewer: ${interviewerName} · ${task.questions.length} Questions (0s Prep · 45s)`}
+            extra={`Interviewer: ${interviewerName} · ${task.questions.length} Questions (0s Prep · ${coachMode ? "90s" : "45s"})`}
           />
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Question selector tabs */}
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg">
-            {task.questions.map((_, i) => (
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {(canEnterReview || viewMode === "review") && (
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
               <button
-                key={i}
                 type="button"
-                onClick={() => {
-                  setCurrentQIndex(i);
-                  document.getElementById(`interview-question-${i}`)?.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'center',
-                  });
-                }}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
-                  currentQIndex === i
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                disabled={isBusy}
+                onClick={() => setViewMode("practice")}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                  viewMode === "practice"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                <span>Q{i + 1}</span>
-                {activeMicIdx === i && micStatus === 'transcribing' ? (
-                  <Loader2 className="w-3 h-3 animate-spin text-teal-600 shrink-0" />
-                ) : answers[i]?.trim() ? (
-                  <span className="text-teal-600">✓</span>
-                ) : null}
+                Practice
               </button>
-            ))}
+              <button
+                type="button"
+                disabled={!canEnterReview}
+                onClick={() => {
+                  clearPendingAutoAdvance();
+                  setViewMode("review");
+                }}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                  viewMode === "review"
+                    ? "bg-white text-teal-800 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Review ({answeredCount}/{task.questions.length})
+              </button>
+            </div>
+          )}
+
+          {viewMode === "practice" && (
+            <button
+              type="button"
+              onClick={handleStartAutoFlow}
+              disabled={isBusy}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-2xs"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{answeredCount > 0 ? "Restart Interview" : "Start Interview"}</span>
+            </button>
+          )}
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowMoreMenu((prev) => !prev)}
+              aria-expanded={showMoreMenu}
+              aria-label="More options"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg cursor-pointer"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+              <span>More</span>
+            </button>
+
+            {showMoreMenu && (
+              <div className="absolute right-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-lg p-3 z-30 space-y-2.5 text-xs">
+                <label className="flex items-center justify-between gap-2 cursor-pointer select-none py-1">
+                  <span className="font-semibold text-slate-800">Auto-Flow Sequence</span>
+                  <input
+                    type="checkbox"
+                    checked={autoStart}
+                    onChange={(e) => setAutoStart(e.target.checked)}
+                    className="rounded text-teal-600 focus:ring-teal-500 cursor-pointer"
+                  />
+                </label>
+
+                {coachMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPromptText((prev) => !prev);
+                      setShowMoreMenu(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-800 font-semibold cursor-pointer"
+                  >
+                    {showPromptText ? "Hide Coach Guide" : "Show Coach Guide"}
+                  </button>
+                )}
+
+                {answeredCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleResetInterview();
+                      setShowMoreMenu(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Attempt</span>
+                  </button>
+                )}
+
+                <div className="border-t border-slate-100 pt-2">
+                  <TaskReportButton task={task} />
+                </div>
+              </div>
+            )}
           </div>
-          <TaskReportButton task={task} />
         </div>
       </div>
 
       {!isAnyModelCached && (
-        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-amber-900 animate-in fade-in">
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-amber-900">
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
-            <div>
-              <strong className="font-bold block text-slate-900">
-                Offline Whisper Speech Transcriber Not Downloaded Yet
-              </strong>
-              <span>
-                Download model (~75MB / ~245MB) once to enable 100% offline speech recognition without API keys.
-              </span>
-            </div>
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Offline Whisper speech model not downloaded yet (~75MB / ~245MB).</span>
           </div>
           <button
             type="button"
             onClick={() => setIsTranscriberModalOpen(true)}
-            className="px-4 py-2 bg-amber-800 hover:bg-amber-900 text-white font-bold rounded-lg transition-colors shrink-0 shadow-2xs"
+            className="px-3 py-1.5 bg-amber-800 hover:bg-amber-900 text-white font-bold rounded-lg transition-colors shrink-0 cursor-pointer"
           >
-            Download Model (~75MB / ~245MB)
+            Download Model
           </button>
         </div>
       )}
-
-      {task.context && (
-        <CollapsibleTaskInstructions
-          label="Task Instructions"
-          summary={`Scenario: ${task.context} · 4 questions from ${interviewerName} (0s prep · BEEP → 45s response)`}
-        >
-          <strong>Interview Scenario:</strong> {task.context} You will answer 4 sequential questions from{' '}
-          <strong>{interviewerName}</strong>. There is <strong>0 seconds of preparation time</strong>—as soon as the
-          interviewer finishes asking a question, a <strong>BEEP</strong> will sound and your{' '}
-          <strong>45-second recording timer</strong> begins immediately (press <strong>Enter</strong> anytime while
-          recording to stop and transcribe).
-        </CollapsibleTaskInstructions>
-      )}
-
-      {/* Unified Top-Level Auto-Flow Control Bar */}
-      <div className="bg-teal-50/70 border border-teal-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 flex-wrap">
-          <label
-            htmlFor="speaking-interview-global-autostart"
-            className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer select-none bg-white border border-teal-200 px-3 py-1.5 rounded-lg shadow-2xs"
-          >
-            <input
-              type="checkbox"
-              id="speaking-interview-global-autostart"
-              checked={autoStart}
-              onChange={(e) => setAutoStart(e.target.checked)}
-              className="rounded text-teal-600 focus:ring-teal-500 cursor-pointer"
-            />
-            <span>Auto-Flow (All {task.questions.length} Interview Questions)</span>
-          </label>
-          <span className="text-[11px] text-slate-600">
-            Plays question → <strong>BEEP (0s prep)</strong> → records 45s response (press <strong>Enter</strong> when done) → advances automatically through Q1–Q{task.questions.length}.
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowPromptText((prev) => !prev)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors bg-white hover:bg-slate-50 border-teal-300 text-teal-900 cursor-pointer shadow-2xs whitespace-nowrap"
-            title={showPromptText ? 'Hide written question prompts to match the official exam' : 'Show written question prompts for reading assistance'}
-          >
-            {showPromptText ? (
-              <>
-                <span>🙈</span>
-                <span>Hide Questions</span>
-              </>
-            ) : (
-              <>
-                <span>👁️</span>
-                <span>Show Questions</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              stopAllAudio();
-              setAnswers({});
-              answersRef.current = {};
-              setAudioBlobs({});
-              blobsRef.current = {};
-              setEvaluationResult(null);
-              setEvalError(null);
-              setShowPromptText(Boolean(coachMode));
-              setCurrentQIndex(0);
-              setAutoStart(true);
-              autoStartRef.current = true;
-              handlePlayQuestion(0);
-            }}
-            disabled={activeAudioIdx !== null || micStatus !== 'idle'}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-2xs"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Start Interview (Auto-Flow)</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Headphone echo prevention hint */}
-      <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 flex items-center gap-2">
-        <Headphones className="w-4 h-4 text-teal-700 shrink-0" />
-        <span>Tip: Use headphones or a headset to prevent microphone echo and avoid picking up system audio.</span>
-      </div>
-
-      {/* Virtual Interviewer Status Visual */}
-      <InterviewerAvatar
-        interviewerName={interviewerName}
-        interviewerGender={interviewerGender}
-        state={
-          activeAudioIdx !== null
-            ? 'speaking'
-            : micStatus === 'listening'
-            ? 'listening'
-            : 'idle'
-        }
-        questionNumber={currentQIndex + 1}
-        totalQuestions={task.questions.length}
-      />
 
       {micNotice && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3 text-xs text-amber-900 animate-in fade-in">
-          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-start gap-3 text-xs text-amber-900">
+          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <div className="flex-1">
             <strong className="font-semibold block mb-0.5">Microphone Notice</strong>
             <span>{micNotice}</span>
           </div>
           <button
+            type="button"
             onClick={() => setMicNotice(null)}
-            className="text-amber-700 hover:text-amber-900 text-xs font-semibold px-2 py-1 rounded-md hover:bg-amber-100 transition-colors"
+            className="text-amber-700 hover:text-amber-900 text-xs font-semibold px-2 py-1 rounded-md hover:bg-amber-100 cursor-pointer"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* All Interview Question Cards */}
-      <div className="space-y-4">
-        {task.questions.map((qItem, idx) => {
-          const isAudioPlayingThis = activeAudioIdx === idx;
-          const isLoadingAudioThis = loadingAudioIdx === idx;
-          const isRecordingThis = activeMicIdx === idx && micStatus === 'listening';
-          const isTranscribingThis = activeMicIdx === idx && micStatus === 'transcribing';
-          const isActiveCard =
-            currentQIndex === idx || isAudioPlayingThis || isRecordingThis || isTranscribingThis;
-          const qAnswer = typeof answers[idx] === 'string' ? answers[idx] : '';
-          const rawFormula = (qItem as any).speakingFormula;
-          const rawVocab = (qItem as any).topicVocabulary || (qItem as any).topicVocab;
-          const vocabList: any[] = Array.isArray(rawVocab)
-            ? rawVocab
-            : ['empirical evidence', 'practical implementation', 'long-term sustainability', 'measurable impact'];
-          const rawStarters = (qItem as any).sentenceStarters;
-          const startersList: any[] = Array.isArray(rawStarters)
-            ? rawStarters
-            : [
-                'From my perspective, the most compelling factor is...',
-                'To illustrate this with a concrete example,...',
-              ];
-
-          return (
-            <div
-              key={idx}
-              id={`interview-question-${idx}`}
-              onClick={() => setCurrentQIndex(idx)}
-              className={`bg-white border rounded-xl p-6 transition-all space-y-4 ${
-                isActiveCard
-                  ? 'ring-2 ring-emerald-500 shadow-md border-emerald-400'
-                  : 'shadow-xs border-slate-200'
-              } ${
-                isRecordingThis
-                  ? 'border-rose-300'
-                  : qAnswer.trim()
-                  ? 'bg-emerald-50/10'
-                  : ''
-              }`}
-            >
-              <SpeakingControls
-                currentQIndex={idx}
-                totalQuestions={task.questions.length}
-                currentQ={qItem}
-                isPlayingAudio={isAudioPlayingThis}
-                isLoadingAudio={isLoadingAudioThis}
-                audioError={audioErrors[idx] || null}
-                onHearQuestion={() => handlePlayQuestion(idx)}
-                timeLeft={
-                  isRecordingThis
-                    ? timeLeft
-                    : coachMode
-                    ? 90
-                    : qItem.responseTimeSeconds || 45
-                }
-                hasRecording={Boolean(audioBlobs[idx])}
-                isPlayingRecording={playingRecordingQIndex === idx}
-                onPlayUserRecording={() => handlePlayUserRecording(idx)}
-                isTranscribing={isTranscribingThis}
-                isRecording={isRecordingThis}
-                transcribeSeconds={transcribeSeconds}
-                onManualMicToggle={() => handleToggleMic(idx)}
-                audioLevel={audioLevel}
-                recordingSeconds={recordingSeconds}
-                showPromptText={showPromptText || Boolean(evaluationResult)}
-                hasAnswerText={Boolean(qAnswer.trim())}
-              />
-
-              {coachMode && (
-                <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 space-y-2.5 text-xs">
-                  <div className="font-bold text-indigo-950 flex items-center justify-between gap-2">
-                    <span>🎓 3-Step Speaking Formula &amp; Coaching Guide</span>
-                    <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">
-                      Relaxed 90s Coach Timer
-                    </span>
-                  </div>
-                  {typeof rawFormula === 'string' && rawFormula ? (
-                    <p className="text-indigo-900 leading-relaxed font-medium">{rawFormula}</p>
-                  ) : rawFormula && typeof rawFormula === 'object' ? (
-                    <div className="space-y-1 text-indigo-900 font-medium">
-                      {rawFormula.pointFormula && (
-                        <div>
-                          <strong className="font-bold text-indigo-950">1. Point: </strong>
-                          <span>{String(rawFormula.pointFormula)}</span>
-                        </div>
-                      )}
-                      {rawFormula.reasonFormula && (
-                        <div>
-                          <strong className="font-bold text-indigo-950">2. Reason: </strong>
-                          <span>{String(rawFormula.reasonFormula)}</span>
-                        </div>
-                      )}
-                      {rawFormula.exampleFormula && (
-                        <div>
-                          <strong className="font-bold text-indigo-950">3. Example: </strong>
-                          <span>{String(rawFormula.exampleFormula)}</span>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-indigo-900 leading-relaxed font-medium">
-                      Step 1: Direct Claim (5s) → Step 2: Concrete Reason &amp; Specific Example (25s) → Step 3: Broader Conclusion (15s).
-                    </p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="text-[11px] font-bold text-slate-700">Band 6.0 Vocabulary:</span>
-                    {vocabList.map((v: any, vIdx: number) => {
-                      const displayVal =
-                        typeof v === 'string'
-                          ? v
-                          : v && typeof v === 'object'
-                          ? `${v.word || v.term || ''}${v.meaning || v.definition ? ': ' + (v.meaning || v.definition) : ''}`
-                          : String(v || '');
-                      if (!displayVal) return null;
-                      return (
-                        <span
-                          key={vIdx}
-                          className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-indigo-900 font-semibold text-[11px]"
-                        >
-                          {displayVal}
-                        </span>
-                      );
-                    })}
-                  </div>
-                  <div className="space-y-1 pt-0.5">
-                    <span className="text-[11px] font-bold text-slate-700 block">
-                      Spoken Sentence Starters (click to insert into transcript box):
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {startersList.map((st: any, sIdx: number) => {
-                        const starterText =
-                          typeof st === 'string'
-                            ? st
-                            : st && typeof st === 'object'
-                            ? String(st.text || st.starter || st.sentence || JSON.stringify(st))
-                            : String(st || '');
-                        if (!starterText) return null;
-                        return (
-                          <button
-                            key={sIdx}
-                            type="button"
-                            onClick={() =>
-                              setAnswers((prev) => {
-                                const curr = typeof prev[idx] === 'string' ? prev[idx] : '';
-                                const nextVal = curr.trim() ? `${curr.replace(/\s+$/, '')} ${starterText} ` : `${starterText} `;
-                                const next = { ...prev, [idx]: nextVal };
-                                answersRef.current = next;
-                                return next;
-                              })
-                            }
-                            className="text-left text-[11px] bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-200 px-2.5 py-1 rounded-md transition-colors cursor-pointer font-medium"
-                          >
-                            + &ldquo;{starterText}&rdquo;
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <textarea
-                  rows={3}
-                  value={qAnswer}
-                  disabled={isTranscribingThis}
-                  spellCheck={false}
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  autoComplete="off"
-                  data-gramm="false"
-                  data-gramm_editor="false"
-                  data-enable-grammarly="false"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey && isRecordingThis) {
-                      e.preventDefault();
-                      handleToggleMic(idx);
+      {viewMode === "practice" && qItem ? (
+        <div className="space-y-4">
+          {/* Compact Horizontal Numbered Progress Row Above the Visual */}
+          <StepProgressBar
+            itemLabel="Question"
+            currentIndex={activeIdx}
+            disabled={isBusy}
+            readOnly={!coachMode}
+            steps={task.questions.map((_, i) => ({
+              completed: typeof answers[i] === "string" && answers[i].trim().length > 0,
+            }))}
+            onSelect={
+              coachMode
+                ? (idx) => {
+                    if (!isBusy) {
+                      clearPendingAutoAdvance();
+                      setCurrentQIndex(idx);
                     }
+                  }
+                : undefined
+            }
+          />
+
+          {/* Stable Virtual Interviewer Avatar */}
+          <InterviewerAvatar
+            interviewerName={interviewerName}
+            interviewerGender={interviewerGender}
+            state={
+              activeAudioIdx !== null
+                ? "speaking"
+                : micStatus === "listening"
+                ? "listening"
+                : "idle"
+            }
+            questionNumber={activeIdx + 1}
+            totalQuestions={task.questions.length}
+          />
+
+          {/* Single Active Question Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs space-y-4">
+            <SpeakingControls
+              currentQIndex={activeIdx}
+              totalQuestions={task.questions.length}
+              currentQ={qItem}
+              isPlayingAudio={isAudioPlayingThis}
+              isLoadingAudio={isLoadingAudioThis}
+              audioError={audioErrors[activeIdx] || null}
+              onHearQuestion={() => handlePlayQuestion(activeIdx)}
+              timeLeft={
+                isRecordingThis
+                  ? timeLeft
+                  : coachMode
+                  ? Math.max(90, qItem.responseTimeSeconds || 90)
+                  : qItem.responseTimeSeconds || 45
+              }
+              hasRecording={Boolean(audioBlobs[activeIdx])}
+              isPlayingRecording={playingRecordingQIndex === activeIdx}
+              onPlayUserRecording={() => handlePlayUserRecording(activeIdx)}
+              isTranscribing={isTranscribingThis}
+              isRecording={isRecordingThis}
+              transcribeSeconds={transcribeSeconds}
+              onManualMicToggle={() => handleToggleMic(activeIdx)}
+              audioLevel={audioLevel}
+              recordingSeconds={recordingSeconds}
+              showPromptText={Boolean(coachMode && showPromptText)}
+              hasAnswerText={Boolean(qAnswer.trim())}
+            />
+
+            {/* Coach-only opt-in guide (hidden until requested; never shown in Exam Mode) */}
+            {coachMode && showPromptText && (
+              <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 space-y-2.5 text-xs">
+                <div className="font-bold text-indigo-950 flex items-center justify-between gap-2">
+                  <span>3-Step Speaking Formula &amp; Coaching Guide</span>
+                  <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">
+                    90s Coach Timer
+                  </span>
+                </div>
+                {typeof rawFormula === "string" && rawFormula ? (
+                  <p className="text-indigo-900 leading-relaxed font-medium">{rawFormula}</p>
+                ) : (
+                  <p className="text-indigo-900 leading-relaxed font-medium">
+                    Step 1: Direct Claim (5s) → Step 2: Concrete Reason &amp; Example (25s) → Step 3: Broader Conclusion (15s).
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {vocabList.map((v, vIdx) => (
+                    <span
+                      key={vIdx}
+                      className="px-2 py-0.5 bg-white border border-indigo-200 text-indigo-900 rounded font-medium"
+                    >
+                      {typeof v === "string" ? v : v?.word || v?.phrase}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {startersList.map((st, sIdx) => {
+                    const starterText = typeof st === "string" ? st : st?.text || "";
+                    return (
+                      <button
+                        key={sIdx}
+                        type="button"
+                        onClick={() => {
+                          const updated = {
+                            ...answersRef.current,
+                            [activeIdx]: `${qAnswer ? qAnswer + " " : ""}${starterText} `,
+                          };
+                          answersRef.current = updated;
+                          setAnswers(updated);
+                        }}
+                        className="px-2.5 py-1 rounded bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-900 font-medium cursor-pointer"
+                      >
+                        + {starterText}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Coach-only typing fallback (hidden in Exam Mode) */}
+            {coachMode && (
+              <textarea
+                rows={3}
+                value={qAnswer}
+                disabled={isTranscribingThis}
+                spellCheck={false}
+                onChange={(e) => {
+                  const updated = { ...answersRef.current, [activeIdx]: e.target.value };
+                  answersRef.current = updated;
+                  setAnswers(updated);
+                }}
+                placeholder="Speak into your mic or edit your transcript here (Coach Mode)..."
+                className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 border border-slate-300 text-slate-900 focus:bg-white focus:border-teal-600 outline-hidden"
+              />
+            )}
+
+            {audioBlobs[activeIdx] && transcribeErrors[activeIdx] && (
+              <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-900">
+                <span>Your recording is preserved. Retry transcription or re-record this question.</span>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleRetryTranscription(activeIdx)}
+                  className="px-2.5 py-1 rounded-md bg-amber-800 hover:bg-amber-900 text-white font-semibold shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  Retry STT
+                </button>
+              </div>
+            )}
+
+            {!isBusy && qAnswer.trim() && activeIdx + 1 < task.questions.length && (
+              <button type="button" className="button secondary" onClick={() => {
+                clearPendingAutoAdvance();
+                setCurrentQIndex(activeIdx + 1);
+              }}>Next question</button>
+            )}
+            {canEnterReview && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearPendingAutoAdvance();
+                    setViewMode("review");
                   }}
-                  onChange={(e) =>
-                    setAnswers((prev) => {
-                      const next = {
-                        ...prev,
-                        [idx]: e.target.value,
-                      };
-                      answersRef.current = next;
-                      return next;
-                    })
-                  }
-                  placeholder={
-                    isRecordingThis
-                      ? 'Listening to your speech (press Enter or click Stop when done)...'
-                      : isTranscribingThis
-                      ? `Processing & transcribing voice recording... ${transcribeSeconds}s`
-                      : 'Click Hear Question or Speak to record your 45-second response (or type/edit manually)...'
-                  }
-                  className={`w-full p-3.5 text-sm rounded-lg text-slate-900 outline-hidden leading-relaxed transition-colors ${
-                    isRecordingThis
-                      ? 'bg-rose-50/40 border border-rose-300 focus:ring-2 focus:ring-rose-200'
-                      : 'bg-slate-50 border border-slate-300 focus:bg-white focus:border-teal-600 focus:ring-2 focus:ring-teal-100'
-                  }`}
-                />
+                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
+                >
+                  <span>Review &amp; Score Interview ({answeredCount}/{task.questions.length})</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* Separate Post-Set Review */
+        <div id="interview-evaluation-result" className="space-y-4">
+          {!evaluationResult && (
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h4 className="text-sm font-semibold text-slate-900">
+                  TOEFL Speaking Diagnostic Evaluation
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Submit your responses across all {task.questions.length} questions for rubric scores, grammar feedback, and model answers.
+                </p>
+              </div>
 
-                {/* Post-answer fluency metrics */}
-                {qAnswer.trim() && !isRecordingThis && !isTranscribingThis && (
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-3 text-xs bg-white border border-slate-200 p-3 rounded-lg text-slate-600">
-                      {(() => {
-                        const metrics = (answers as any)[`metrics_${idx}`] as SpeakingMetrics | undefined;
-                        const words = qAnswer.toLowerCase().match(/\b\w+\b/g) || [];
-                        const wordCount = words.length;
-                        const timeInMinutes = (qItem.responseTimeSeconds || 45) / 60;
-                        const wpm =
-                          metrics?.wpm !== undefined
-                            ? metrics.wpm
-                            : timeInMinutes > 0
-                            ? Math.round(wordCount / timeInMinutes)
-                            : 0;
-
-                        const detected = detectFillerWords(qAnswer);
-                        const fillerCount =
-                          metrics?.fillerCount ?? metrics?.fillerWordCount ?? detected.fillerCount;
-                        const fillerList =
-                          metrics?.fillerWords && metrics.fillerWords.length > 0
-                            ? metrics.fillerWords
-                            : detected.fillerWords;
-
-                        return (
-                          <>
-                            <div>
-                              Words: <span className="font-mono font-bold text-slate-800">{wordCount}</span>
-                            </div>
-                            <div>
-                              WPM: <span className="font-mono font-bold text-teal-700">{wpm}</span>
-                            </div>
-                            {metrics?.longestPauseSeconds ? (
-                              <div>
-                                Longest Pause:{' '}
-                                <span className="font-mono font-bold text-slate-700">
-                                  {metrics.longestPauseSeconds}s
-                                </span>
-                              </div>
-                            ) : null}
-
-                            {fillerCount === 0 ? (
-                              <div className="text-[11px] font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                0 fillers ✓
-                              </div>
-                            ) : fillerCount <= 2 ? (
-                              <div className="text-[11px] font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                {fillerCount} natural filler{fillerCount > 1 ? 's' : ''} ✓
-                              </div>
-                            ) : fillerCount < 5 ? (
-                              <div className="text-[11px] font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-300">
-                                {fillerCount} fillers ({fillerList.join(', ')})
-                              </div>
-                            ) : (
-                              <div className="text-[11px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
-                                ⚠️ {fillerCount} fillers ({fillerList.join(', ')})
-                              </div>
-                            )}
-                          </>
-                        );
-                      })()}
-                    </div>
-                  </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleEvaluateAI("local")}
+                  disabled={isEvaluating || !allQuestionsAttempted}
+                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 disabled:opacity-50 rounded-lg cursor-pointer"
+                >
+                  <Zap className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Instant Local Grader</span>
+                </button>
+                {hasAnyStoredApiKey() && (
+                  <button
+                    type="button"
+                    onClick={() => handleEvaluateAI("ai")}
+                    disabled={isEvaluating || !allQuestionsAttempted}
+                    className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-lg cursor-pointer"
+                  >
+                    {isEvaluating ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Scoring… {evalSeconds}s</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5 text-teal-200" />
+                        <span>Deep AI Grader</span>
+                      </>
+                    )}
+                  </button>
                 )}
               </div>
             </div>
-          );
-        })}
-      </div>
-
-      {/* Global Evaluation Trigger */}
-      <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h4 className="text-sm font-semibold text-slate-900">TOEFL Speaking Diagnostic Evaluation</h4>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Submit your responses across the 4 interview questions to receive practice rubric scores, grammar corrections, and an exemplar response.
-          </p>
-          {!hasAnyStoredApiKey() && onOpenApiKeySettings && (
-            <button
-              type="button"
-              onClick={onOpenApiKeySettings}
-              className="text-[11px] text-teal-700 hover:text-teal-900 underline font-medium cursor-pointer"
-            >
-              Want deeper semantic AI grading? Add a free Groq/Gemini key in Settings
-            </button>
           )}
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {hasAnyStoredApiKey() ? (
-            <>
-              <button
-                type="button"
-                onClick={() => handleEvaluateAI('local')}
-                disabled={isEvaluating}
-                className="flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                title="Grade instantly in 0ms using deterministic local rubric and mechanics scanner"
-              >
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span>⚡ Instant Local Grader</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleEvaluateAI('ai')}
-                disabled={isEvaluating}
-                className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {isEvaluating ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Scoring your answer... {evalSeconds}s</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 text-teal-200" />
-                    <span>✨ Deep AI Grader</span>
-                  </>
-                )}
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleEvaluateAI('local')}
-              disabled={isEvaluating}
-              className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {isEvaluating ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Scoring your answer... {evalSeconds}s</span>
-                </>
-              ) : (
-                <>
-                  <Zap className="w-4 h-4 text-amber-300" />
-                  <span>Evaluate Interview (Instant Local Grader)</span>
-                </>
-              )}
-            </button>
+          {evalError && (
+            <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center gap-3 text-xs text-rose-800">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{evalError}</span>
+            </div>
           )}
+
+          <SpeakingEvaluationCard
+            evaluationResult={evaluationResult}
+            task={task}
+            interviewResponses={answers}
+            userTranscripts={answers}
+            isBenchmarkOpen={isBenchmarkOpen}
+            onToggleBenchmark={() => setIsBenchmarkOpen(!isBenchmarkOpen)}
+          />
+
+          {/* Expandable Per-Question Review with Audio Playback */}
+          <div className="space-y-2.5">
+            {task.questions.map((item, idx) => {
+              const isExpanded = expandedReviewIdx === idx;
+              const ans = typeof answers[idx] === "string" ? answers[idx].trim() : "";
+              if (!allQuestionsAttempted && !ans) return null;
+              const qScore = Array.isArray(evaluationResult?.questionScores)
+                ? evaluationResult.questionScores[idx]
+                : undefined;
+
+              return (
+                <div key={idx} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedReviewIdx(isExpanded ? null : idx)}
+                    className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-xs font-bold text-slate-500 shrink-0">
+                        Q{idx + 1}
+                      </span>
+                      <span className="text-sm font-medium text-slate-900 truncate">
+                        {item.question}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {qScore !== undefined && (
+                        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-900 border border-teal-200">
+                          {qScore}/5
+                        </span>
+                      )}
+                      {isExpanded ? (
+                        <ChevronUp className="w-4 h-4 text-slate-400" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-slate-400" />
+                      )}
+                    </div>
+                  </button>
+
+                  {isExpanded && (
+                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-2.5 text-xs">
+                      <div className="text-slate-700">
+                        <strong className="text-slate-900">Your Transcript: </strong>
+                        <span>{ans || "(No response recorded)"}</span>
+                      </div>
+                      {item.sampleAnswer && (
+                        <div className="text-teal-900 bg-teal-50/70 border border-teal-200 rounded-lg p-2.5">
+                          <strong className="block mb-0.5">Sample Response:</strong>
+                          <span>{item.sampleAnswer}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2 pt-1">
+                        {audioBlobs[idx] && (
+                          <button
+                            type="button"
+                            onClick={() => handlePlayUserRecording(idx)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-800 font-semibold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Play className="w-3.5 h-3.5 text-teal-700" />
+                            <span>{playingRecordingQIndex === idx ? "Stop" : "My Voice"}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
-      {evalError &&
-        (evalError.toLowerCase().includes('no api key') ||
-        evalError.toLowerCase().includes('invalid api key') ||
-        evalError.toLowerCase().includes('api key not valid') ||
-        evalError.toLowerCase().includes('add yours in dashboard') ||
-        evalError.toLowerCase().includes('settings & api key') ? (
-          <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2 text-amber-900">
-            <div className="flex items-center gap-2 font-semibold text-sm">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>Add your free API key to use AI features</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-              {onOpenApiKeySettings && (
-                <button
-                  onClick={onOpenApiKeySettings}
-                  className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white font-semibold rounded-lg transition-colors cursor-pointer"
-                >
-                  Configure API Key
-                </button>
-              )}
-              <span className="text-slate-500 font-medium">
-                Supports Gemini, NVIDIA, Groq, OpenRouter, and custom keys
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center gap-3 text-xs text-rose-800">
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>{evalError}</span>
-          </div>
-        ))}
-
-      {/* AI Evaluation Diagnostic Card */}
-      <div id="interview-evaluation-result">
-        <SpeakingEvaluationCard
-          evaluationResult={evaluationResult}
-          task={task}
-          interviewResponses={answers}
-          userTranscripts={answers}
-          isBenchmarkOpen={isBenchmarkOpen}
-          onToggleBenchmark={() => setIsBenchmarkOpen(!isBenchmarkOpen)}
-        />
-      </div>
-
+      {/* Footer Actions */}
       <div className="pt-2 flex items-center justify-end gap-3 flex-wrap">
-        {(evaluationResult || Object.values(answers).some((a) => typeof a === 'string' && a.trim().length > 0)) && (
+        {answeredCount > 0 && (
           <button
             type="button"
-            onClick={() => {
-              stopAllAudio();
-              setAnswers({});
-              answersRef.current = {};
-              setAudioBlobs({});
-              blobsRef.current = {};
-              setEvaluationResult(null);
-              setEvalError(null);
-              setShowPromptText(false);
-              setCurrentQIndex(0);
-              setAutoStart(false);
-              autoStartRef.current = false;
-            }}
+            onClick={handleResetInterview}
             className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-2xs"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -1438,16 +1479,9 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         )}
         {onNextTask && (
           <button
+            type="button"
             onClick={() => {
-              stopAllAudio();
-              setAnswers({});
-              answersRef.current = {};
-              setAudioBlobs({});
-              blobsRef.current = {};
-              setEvaluationResult(null);
-              setEvalError(null);
-              setShowPromptText(false);
-              setCurrentQIndex(0);
+              handleResetInterview();
               onNextTask();
             }}
             className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-2xs"

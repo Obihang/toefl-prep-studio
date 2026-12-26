@@ -14,6 +14,7 @@ import { scoreListenRepeatSentence } from '../../utils/toeflScoring';
 import type { ExamTaskBundle } from '../ExamEngine';
 import { ListenRepeatSceneViewer } from '../tasks/scenes/ListenRepeatSceneViewer';
 import { InterviewerAvatar } from '../tasks/InterviewerAvatar';
+import { StepProgressBar } from '../shared/StepProgressBar';
 import { primary, secondary, Clock, type Submit } from './Controls';
 
 export function makeVoices() {
@@ -246,10 +247,15 @@ export function Speaking({
     }
   }
   return (
-    <section className="max-w-xl mx-auto mt-10 text-center space-y-6">
-      <h2 className="font-semibold">
-        {interview ? 'Question' : 'Sentence'} {i + 1} of {prompts.length}
-      </h2>
+    <section className="max-w-xl mx-auto mt-6 text-center space-y-4">
+      <div className="text-left">
+        <StepProgressBar
+          itemLabel={interview ? 'Question' : 'Sentence'}
+          currentIndex={i}
+          readOnly={true}
+          steps={prompts.map((_, idx) => ({ completed: idx < i }))}
+        />
+      </div>
       {interview ? (
         <div className="text-left">
           <InterviewerAvatar
