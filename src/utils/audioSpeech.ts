@@ -2719,6 +2719,11 @@ function areWordsEquivalent(targetWord: string, candidate: string): boolean {
 
 const FILLER_TOKENS_SET = new Set(['um', 'uh', 'er', 'erm', 'ah', 'hmm', 'uhm', 'umm']);
 
+// Coach guides mark pauses visually. They are never spoken words.
+export function stripPauseMarkers(text: string): string {
+  return text.replace(/\s*\|+\s*/g, ' ').trim();
+}
+
 /**
  * Strict Sequence Alignment (Needleman-Wunsch / Longest Common Subsequence)
  * for TOEFL Listen & Repeat accuracy scoring:
@@ -2738,6 +2743,7 @@ export function calculateSentenceMatch(
   missedCount?: number;
   extraCount?: number;
 } {
+  target = stripPauseMarkers(target);
   const mergedSpoken = mergeCompoundWords ? mergeCompoundWords(spoken, target) : spoken;
   const rawTargetWords = target.trim().split(/\s+/).filter(Boolean);
   if (rawTargetWords.length === 0) {

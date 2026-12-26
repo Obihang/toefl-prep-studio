@@ -6,7 +6,7 @@ import { ListenRepeatTask } from '../../data/curatedQuestions';
 import { Volume2, Mic, MicOff, Check, RefreshCw, ArrowRight, AlertCircle, Loader2, Headphones, Pause, RotateCcw, Play } from 'lucide-react';
 import { OfflineTranscriberModal } from '../shared/OfflineTranscriberModal';
 import { checkModelCachedStatus, getWhisperModelChoice } from '../../utils/localWhisperStt';
-import { speakWithCloudTTS, chunkTextForTTS, fetchCloudTtsAudio, stopSpeaking, createVoiceSession, VoiceSession, calculateSentenceMatch, transcribeAudioBlob, prefetchSpeechAudio, stripSpeakerAndFormatting, pickRandomVoice, inferGenderFromSpeaker, playRecordingBeep } from '../../utils/audioSpeech';
+import { stripPauseMarkers, speakWithCloudTTS, chunkTextForTTS, fetchCloudTtsAudio, stopSpeaking, createVoiceSession, VoiceSession, calculateSentenceMatch, transcribeAudioBlob, prefetchSpeechAudio, stripSpeakerAndFormatting, pickRandomVoice, inferGenderFromSpeaker, playRecordingBeep } from '../../utils/audioSpeech';
 import { filterWhisperHallucinations, detectFillerWords } from '../../utils/audio/fluencyMetrics';
 import { SpeakingMetrics, calculateSpeakingMetrics } from '../../utils/speakingMetrics';
 import { convertToScaledScore, convertScaledToBand6, savePracticeRecord } from '../../utils/scoreTracker';
@@ -42,11 +42,13 @@ interface SentenceState {
 }
 
 export const ListenRepeatView: React.FC<Props> = ({
-  task,
+  task: sourceTask,
   onNextTask,
   onComplete,
   coachMode = false,
 }) => {
+  const sentences = useMemo(() => sourceTask.sentences.map(stripPauseMarkers), [sourceTask.sentences]);
+  const task = { ...sourceTask, sentences };
   const [states, setStates] = useState<SentenceState[]>(() =>
     task.sentences.map(() => ({
       userInput: '',
@@ -60,7 +62,7 @@ export const ListenRepeatView: React.FC<Props> = ({
   const [loadingAudioIdx, setLoadingAudioIdx] = useState<number | null>(null);
   const [activeMicIdx, setActiveMicIdx] = useState<number | null>(null);
   const [micStatus, setMicStatus] = useState<'idle' | 'listening' | 'transcribing'>('idle');
-  const [showPromptText, setShowPromptText] = useState<boolean>(() => Boolean(coachMode));
+  const [showPromptText, setShowPromptText] = useState<boolean>(false);
   const [audioSpeed, setAudioSpeed] = useState<number>(1.0);
   const [autoStart, setAutoStart] = useState(true);
   const autoStartRef = useRef(autoStart);
@@ -126,7 +128,7 @@ export const ListenRepeatView: React.FC<Props> = ({
     blobsRef.current = {};
     setCurrentIndex(0);
     setStep('practice');
-    setShowPromptText(Boolean(coachMode));
+    setShowPromptText(false);
     setStates(
       task.sentences.map(() => ({
         userInput: '',
@@ -890,9 +892,9 @@ export const ListenRepeatView: React.FC<Props> = ({
 
       <CollapsibleTaskInstructions
         label="Task Instructions"
-        summary={`Listen to ${speakerName} speak 7 sentences → BEEP (0s prep) → repeat aloud (0–5 integer rubric per sentence)`}
+        summary={`Listen to ${speakerName} speak ${task.sentences.length} sentences → BEEP (0s prep) → repeat aloud (0–5 integer rubric per sentence)`}
       >
-        <strong>Task Guidelines:</strong> You will hear <strong>{speakerName}</strong> speak 7 progressive sentences in a single campus scenario. Click <strong>Hear Prompt</strong> to listen, then repeat each sentence aloud by clicking <strong>Speak</strong> (press <strong>Enter</strong> anytime while recording to immediately stop and transcribe). Transcript matching estimates each sentence on a 0–5 scale. The practice band is approximate (1.0–6.0).
+        <strong>Task Guidelines:</strong> You will hear <strong>{speakerName}</strong> speak {task.sentences.length} progressive sentences in a single campus scenario. Click <strong>Hear Prompt</strong> to listen, then repeat each sentence aloud by clicking <strong>Speak</strong> (press <strong>Enter</strong> anytime while recording to immediately stop and transcribe). Transcript matching estimates each sentence on a 0–5 scale. The practice band is approximate (1.0–6.0).
         <span className="block mt-1.5 text-teal-700 font-medium">
           💡 Numbers and spoken times (e.g. <em>10:00</em> and <em>ten o'clock</em>, or <em>lab</em> and <em>laboratory</em>) are automatically recognized and matched.
         </span>
@@ -976,7 +978,7 @@ export const ListenRepeatView: React.FC<Props> = ({
               setAudioBlobs({});
               blobsRef.current = {};
               setCurrentIndex(0);
-              setShowPromptText(Boolean(coachMode));
+              setShowPromptText(false);
               setAutoStart(true);
               autoStartRef.current = true;
               handlePlay(0);
@@ -1020,8 +1022,8 @@ export const ListenRepeatView: React.FC<Props> = ({
           const isTranscribingThis = activeMicIdx === idx && micStatus === 'transcribing';
           const isActiveCard =
             currentIndex === idx || isAudioPlaying || isRecordingThis || isTranscribingThis;
-          const cleanDisplaySentence = targetSentence.replace(/\s*\|\s*/g, ' ').trim();
-          const wordCount = cleanDisplaySentence.split(/\s+/).filter(Boolean).length;
+          const guide = sourceTask.sentences[idx];
+          const wordCount = targetSentence.split(/\s+/).filter(Boolean).length;
           const sentenceRubric = state.checked
             ? scoreListenRepeatSentence(state.scorePercent ?? 0, state.wordBreakdown)
             : null;
@@ -1084,7 +1086,7 @@ export const ListenRepeatView: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Question / Sentence Prompt: Hidden by default in Exam Mode; Shown with Prosody Chunks in Coach Mode */}
+              {/* Written prompts are opt-in in both modes. */}
               {!showPromptText && !state.checked ? (
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 flex items-center gap-2">
                   <Headphones className="w-4 h-4 text-teal-600 shrink-0" />
@@ -1092,14 +1094,14 @@ export const ListenRepeatView: React.FC<Props> = ({
                 </div>
               ) : !state.checked ? (
                 <div className="p-3.5 bg-teal-50/50 border border-teal-200 rounded-lg text-sm text-slate-800 font-medium leading-relaxed space-y-1">
-                  {coachMode && targetSentence.includes('|') ? (
+                  {coachMode && guide.includes('|') ? (
                     <>
                       <div className="text-[11px] font-bold text-indigo-800 uppercase tracking-wider">
                         🎓 Shadowing &amp; Prosody Chunking Guide (pause briefly at each | marker):
                       </div>
                       <div>
                         &ldquo;
-                        {targetSentence.split('|').map((chunk, cIdx, arr) => (
+                        {guide.split('|').map((chunk, cIdx, arr) => (
                           <React.Fragment key={cIdx}>
                             <span>{chunk.trim()}</span>
                             {cIdx < arr.length - 1 && (
@@ -1116,7 +1118,7 @@ export const ListenRepeatView: React.FC<Props> = ({
                       </div>
                     </>
                   ) : (
-                    <div>&ldquo;{cleanDisplaySentence}&rdquo;</div>
+                    <div>&ldquo;{targetSentence}&rdquo;</div>
                   )}
                 </div>
               ) : null}
@@ -1434,7 +1436,7 @@ export const ListenRepeatView: React.FC<Props> = ({
                 Listen & Repeat Session Result ({sessionSummary.completedSentences} / {sessionSummary.totalSentences} Sentences Completed)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Unanswered sentences count as 0 / 5 in the cumulative 35-point session rubric.
+                Unanswered sentences count as 0 / 5 in the cumulative {sessionSummary.maxRawScore35}-point session rubric.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
