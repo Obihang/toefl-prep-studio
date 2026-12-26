@@ -1,3 +1,4 @@
+import { MemoryTrainer } from './MemoryTrainer';
 import { useAttemptTiming } from '../useAttemptTiming';
 import { parseDialogueLine } from '../../utils/voices';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
@@ -836,8 +837,14 @@ export const ListenRepeatView: React.FC<Props> = ({
     return calculateListenRepeatSessionScore(items);
   }, [states, task.sentences]);
 
+  const [training, setTraining] = useState(false);
+  if (coachMode && training) return <MemoryTrainer onExit={() => setTraining(false)} />;
+
   return (
     <div className="space-y-6">
+      {coachMode && <button className="rounded-lg bg-teal-700 px-4 py-3 font-bold text-white disabled:opacity-50"
+        disabled={activeMicIdx !== null || micStatus !== 'idle'}
+        onClick={() => { stopAllAudio(); setTraining(true); }}>Memory Trainer · 6–18 words</button>}
       {/* Offline Transcriber Model Modal */}
       <OfflineTranscriberModal
         isOpen={isTranscriberModalOpen}
