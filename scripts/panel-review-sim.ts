@@ -40,6 +40,32 @@ async function run() {
     check([1, -2, -2]),
     (e) => e instanceof ReviewUnavailable && !e.message.includes('SECRET'),
   );
+  assert.deepEqual(await check([1, 1, 1], ['cache', 'idempotency', 'a']), ['review', 3]);
+  globalThis.fetch = async () => Response.json({
+    data: [
+      { id: 'auto' }, { id: 'fusion' }, { id: 'auto:fast' }, { id: 'claude-alias' },
+      { id: 'limited', execution_status: 'exhausted' },
+      { id: 'missing', execution_status: 'needsKey' },
+      { id: 'off', execution_status: 'ready', available: false },
+      { id: 'one', execution_status: 'ready' },
+      { id: 'two', execution_status: 'ready' },
+    ].map(row => ({ ...row, owned_by: 'freellmapi' })),
+  });
+  const availableModels = await listLocalModels(c.key);
+  assert.deepEqual(availableModels, ['auto', 'one', 'two']);
+  const requested: string[] = [];
+  const autoReview = makePanelReview(async (config, slot) => {
+    requested.push(config.models[slot]);
+    return {
+      model: slot === 0 ? 'provider/one:free' : config.models[slot],
+      data: { answers: [{ index: 0, choice: 0, quote: task.script, reason: 'Justification' }] },
+    };
+  });
+  const result = await autoReview('listening-choose-response', task, {
+    key: c.key, models: ['auto', 'auto', 'auto'], availableModels,
+  }, true, true);
+  assert.equal(result.status, 'pass');
+  assert.deepEqual(requested, ['auto', 'two']);
   globalThis.fetch = async (url, init) => {
     assert.equal(init?.redirect, 'error');
     assert.equal(init?.credentials, 'omit');

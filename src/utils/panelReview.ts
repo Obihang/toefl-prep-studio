@@ -10,7 +10,7 @@ function identity(name?: string) {
       .split('/')
       .pop()
       ?.replace(/:(free|exacto|nitro|floor|online)$/, '') || '';
-  return /^(auto(:.*)?|fusion|default|free|unknown|)$/.test(id) ? '' : id;
+  return /^(auto(:.*)?|fusion|default|free|cache|idempotency|unknown|)$/.test(id) ? '' : id;
 }
 function agrees(a: Vote, b: Vote) {
   if (!a.model || !b.model || a.model === b.model || a.result.status !== b.result.status) return false;
@@ -98,7 +98,7 @@ export function makePanelReview(local: typeof askLocal) {
     if (requireAgreement ? failures.length && independent < 2 : failures.length > initialFailures)
       throw new ReviewUnavailable(failures.join(' ') + ' Independent review incomplete.');
     if (requireAgreement && independent < 2)
-      throw new ReviewUnavailable('Independent review incomplete. Choose two different available FreeLLMAPI models.');
+      throw new ReviewUnavailable('Independent review incomplete. FreeLLMAPI did not identify two distinct reviewers. Reconnect to refresh the model list or select two different models.');
     return {
       status: 'review',
       providerUsed: votes.map((v) => v.result.providerUsed).join(', '),

@@ -79,9 +79,12 @@ export async function listLocalModels(key: string): Promise<string[]> {
   const models = new Set<string>();
   if (Array.isArray(json?.data)) {
     for (const row of json.data) {
-      // Router aliases (including Claude compatibility IDs) can resolve to the same model.
-      if (row?.available === false || (row?.owned_by === 'freellmapi' && row.id !== 'auto')) continue;
-      if (typeof row?.id === 'string' && row.id.trim()) models.add(row.id.trim());
+      const id = typeof row?.id === 'string' ? row.id.trim() : '';
+      if (!id || row.available === false || /^(fusion$|auto:)/i.test(id)) continue;
+      if (row.execution_status !== undefined && row.execution_status !== 'ready') continue;
+      // Unified models share the router's owner with compatibility aliases. Only models report readiness.
+      if (row.owned_by === 'freellmapi' && id !== 'auto' && row.execution_status !== 'ready') continue;
+      models.add(id);
     }
   }
   if (!models.size) throw new Error('FreeLLMAPI returned no available models.');
