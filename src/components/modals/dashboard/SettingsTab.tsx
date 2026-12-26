@@ -391,6 +391,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     return () => window.removeEventListener('generationRouteChanged', sync);
   }, []);
   const [isBulkSeeding, setIsBulkSeeding] = useState(false);
+  const [seedFailures, setSeedFailures] = useState<string[]>([]);
   const [bulkSeedProgress, setBulkSeedProgress] = useState<string | null>(null);
 
   useEffect(() => {
@@ -402,7 +403,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleBulkSeedBank = async () => {
     const route = localGenerationEnabled();
     const config = loadLocalConfig();
-    let failure = '';
+    if (isBulkSeeding) return;
+    setSeedFailures([]);
+    setDataMessage(null);
     const hasConfiguredKey = canGenerateTask();
 
     if (!hasConfiguredKey) {
@@ -413,7 +416,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       return;
     }
 
-    if (isBulkSeeding) return;
     setIsBulkSeeding(true);
 
     const levels = ['intermediate', 'upper-intermediate', 'advanced', 'upper-intermediate', 'advanced'];
@@ -424,12 +426,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     try {
       for (let i = 0; i < levels.length; i++) {
         if (route !== localGenerationEnabled() || (route && config !== loadLocalConfig())) {
-          failure = 'Generation settings changed. Batch stopped.';
+          setSeedFailures(previous => [...previous, 'Generation settings changed. Batch stopped.']);
           break;
         }
         const target = { level: levels[i], topic: nextSeedTopic(bulkSeedTaskType, practiceMode) };
         setBulkSeedProgress(`Generating and checking question ${i + 1}/5: ${target.level} · ${target.topic}...`);
 
+        let failure = '';
+        let saving = false;
         try {
           const json = await callBackendGenerate(
             bulkSeedTaskType,
@@ -441,6 +445,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           if (json.success && json.data && !json.data.isFallback) {
             const generatedData = json.data;
             if (isHighQualityTask(generatedData, bulkSeedTaskType)) {
+              saving = true;
               const saved = await saveVerifiedQuestion({
                 taskType: bulkSeedTaskType,
                 level: target.level,
@@ -453,7 +458,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             } else failure = 'Question failed quality checks.';
           } else failure = generationFailureHint(json.data?.rateLimit);
         } catch (error) {
-          failure = generationFailureHint(error);
+          failure = saving ? 'Could not confirm the save. Check the bank.' : generationFailureHint(error);
+        }
+        if (failure) {
+          const message = `Question ${i + 1} (${target.topic}) — ${failure}`;
+          setSeedFailures(previous => [...previous, message]);
         }
 
         if (i < levels.length - 1) {
@@ -462,26 +471,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         }
       }
 
-      const updatedStats = await getQuestionBankStats(practiceMode);
-      setBankStats(updatedStats);
-
-      if (successCount > 0) {
-        setDataMessage({
-          success: true,
-          text: `Successfully generated and saved ${successCount}/5 verified questions for "${targetTaskName}" (${practiceMode === 'coach' ? 'Coach Mode' : 'Exam Mode'}). ${failure}`,
-        });
-      } else {
-        setDataMessage({
-          success: false,
-          text: `0/5 questions saved. ${failure}`,
-        });
-      }
-    } catch (err: any) {
-      setDataMessage({
-        success: false,
-        text: `Bulk seeding failed: ${err.message || 'Unknown error'}`,
-      });
+      setBankStats(await getQuestionBankStats(practiceMode));
+    } catch {
+      setSeedFailures(previous => [...previous, 'Batch interrupted or bank totals unavailable. Check the bank.']);
     } finally {
+      setDataMessage({
+        success: successCount === levels.length,
+        text: `${successCount}/${levels.length} questions saved for "${targetTaskName}" (${practiceMode === 'coach' ? 'Coach Mode' : 'Exam Mode'}).`,
+      });
       setIsBulkSeeding(false);
       setBulkSeedProgress(null);
     }
@@ -950,14 +947,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </p>
           {/* Primary Action Row: Seed +5 AI Questions & Pre-Cache Audio */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3 bg-white border border-slate-200 rounded-xl space-y-2">
+            <div className="min-w-0 p-3 bg-white border border-slate-200 rounded-xl space-y-2">
               <label className="text-xs font-bold text-slate-800 block">✨ Seed +5 AI Questions</label>
               <div className="flex items-center gap-2">
                 <select
                   value={bulkSeedTaskType}
                   onChange={(e) => setBulkSeedTaskType(e.target.value)}
                   disabled={isBulkSeeding}
-                  className="flex-1 text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-slate-50 text-slate-800 font-semibold focus:border-teal-600 outline-hidden cursor-pointer"
+                  className="min-w-0 flex-1 text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-slate-50 text-slate-800 font-semibold focus:border-teal-600 outline-hidden cursor-pointer"
                 >
                   {TASK_DEFINITIONS.map((td) => (
                     <option key={td.id} value={td.id}>
@@ -973,9 +970,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   className="px-3.5 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
                 >
                   <Sparkles className={`w-3.5 h-3.5 ${isBulkSeeding ? 'animate-spin text-teal-200' : 'text-teal-300'}`} />
-                  <span>{isBulkSeeding ? bulkSeedProgress || 'Seeding...' : 'Seed +5'}</span>
+                  <span>{isBulkSeeding ? 'Seeding…' : 'Seed +5'}</span>
                 </button>
               </div>
+              <div role="status" className="text-xs text-slate-700 break-words">
+                {bulkSeedProgress}
+              </div>
+              {seedFailures.length > 0 && (
+                <ul className="space-y-1 text-xs text-amber-900 break-words">
+                  {seedFailures.map(message => <li key={message}>{message}</li>)}
+                </ul>
+              )}
             </div>
 
             <div className="p-3 bg-white border border-slate-200 rounded-xl flex flex-col justify-between">
