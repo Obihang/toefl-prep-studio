@@ -30,6 +30,8 @@ interface Props {
   footerBarClassName?: string;
   excerptBadgeLabel?: string;
   coachMode?: boolean;
+  speakerA?: SpeechSynthesisVoice;
+  speakerB?: SpeechSynthesisVoice;
 }
 
 type CanonicalSpeakerRole = 'professor' | 'student';
@@ -824,35 +826,47 @@ export const ListeningDialogueView: React.FC<Props> = ({
             {/* Primary Play / Pause Button */}
             <button
               onClick={isPlaying ? handlePauseAudio : startPlayback}
+              disabled={!coachMode && !isPlaying && (playCount > 0 || listeningAudioFinished)}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all shadow-xs whitespace-nowrap shrink-0 ${
-                isPlaying
-                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 ring-2 ring-amber-300'
-                  : 'bg-teal-500 hover:bg-teal-400 text-slate-950'
+                !coachMode && !isPlaying && (playCount > 0 || listeningAudioFinished)
+                  ? 'bg-slate-700 text-slate-400 cursor-not-allowed opacity-70'
+                  : isPlaying
+                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 ring-2 ring-amber-300 cursor-pointer'
+                  : 'bg-teal-500 hover:bg-teal-400 text-slate-950 cursor-pointer'
               }`}
+              title={!coachMode && !isPlaying && playCount > 0 ? 'Exam Mode: Audio can only be played once' : undefined}
             >
               {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
-              {isPlaying ? 'Pause Audio' : 'Play Audio'}
+              {isPlaying
+                ? 'Pause Audio'
+                : !coachMode && (playCount > 0 || listeningAudioFinished)
+                ? 'Audio Played (1/1)'
+                : 'Play Audio'}
             </button>
 
-            {/* Separate, Dedicated Restart Button */}
-            <button
-              onClick={handleRestartAudio}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 active:bg-slate-900 rounded-lg transition-colors whitespace-nowrap shrink-0 border border-slate-700 shadow-xs"
-              title="Restart dialogue from the beginning"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Restart</span>
-            </button>
+            {/* Separate, Dedicated Restart Button (Coach Mode only, or before first play) */}
+            {coachMode && (
+              <button
+                onClick={handleRestartAudio}
+                className="flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 active:bg-slate-900 rounded-lg transition-colors whitespace-nowrap shrink-0 border border-slate-700 shadow-xs cursor-pointer"
+                title="Restart dialogue from the beginning"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Restart</span>
+              </button>
+            )}
 
-            {/* Transcript Toggle Button */}
-            <button
-              onClick={() => setShowTranscript(!showTranscript)}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 border border-slate-700/60"
-              title="Toggle transcript text"
-            >
-              {showTranscript ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              {showTranscript ? 'Hide Script' : 'Show Script (Study Mode)'}
-            </button>
+            {/* Transcript Toggle Button (Coach Mode or after submission) */}
+            {(coachMode || submitted) && (
+              <button
+                onClick={() => setShowTranscript(!showTranscript)}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 border border-slate-700/60 cursor-pointer"
+                title="Toggle transcript text"
+              >
+                {showTranscript ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                {showTranscript ? 'Hide Script' : 'Show Script (Study Mode)'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -911,7 +925,7 @@ export const ListeningDialogueView: React.FC<Props> = ({
         </div>
 
         {/* Optional Transcript */}
-        {showTranscript && (
+        {(coachMode || submitted) && showTranscript && (
           <div className="mt-4 pt-4 border-t border-slate-800 bg-slate-950/60 rounded-lg p-4 space-y-2.5 max-h-56 overflow-y-auto text-xs sm:text-sm">
             {lines.map((line, idx) => {
               const parsed = parseDialogueLine(line);
@@ -949,17 +963,10 @@ export const ListeningDialogueView: React.FC<Props> = ({
         {/* Right Column: Comprehension Questions (Shown immediately in Coach Mode, or after audio finishes in Exam Mode) */}
         <div className={`space-y-5 ${rightColumnClassName}`}>
           {!listeningAudioFinished && !submitted && !coachMode ? (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
               <p className="text-sm text-slate-700 font-medium leading-relaxed">
-                🎧 Listen to the audio track completely. The comprehension questions will appear automatically once the audio finishes.
+                🎧 Listen to the audio track completely. In Exam Mode, the audio plays once and comprehension questions will appear automatically once the audio finishes.
               </p>
-              <button
-                type="button"
-                onClick={() => setListeningAudioFinished(true)}
-                className="text-xs font-semibold text-teal-700 hover:text-teal-900 underline whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Skip Audio &amp; Show Questions
-              </button>
             </div>
           ) : (
             <div className="space-y-5">

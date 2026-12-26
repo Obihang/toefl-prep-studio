@@ -66,6 +66,7 @@ interface Props {
   footerBarClassName?: string;
   excerptBadgeLabel?: string;
   coachMode?: boolean;
+  lecturer?: SpeechSynthesisVoice;
 }
 
 export const ListeningAcademicTalkView: React.FC<Props> = ({
@@ -409,11 +410,15 @@ export const ListeningAcademicTalkView: React.FC<Props> = ({
             <div className="flex items-center justify-between gap-3">
               <button
                 onClick={handlePlayAudio}
-                className={`flex items-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition-all shadow-md cursor-pointer ${
-                  isPlaying
-                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 animate-pulse'
-                    : 'bg-teal-500 hover:bg-teal-400 text-slate-950'
+                disabled={!coachMode && !isPlaying && (playCount > 0 || listeningAudioFinished)}
+                className={`flex items-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition-all shadow-md ${
+                  !coachMode && !isPlaying && (playCount > 0 || listeningAudioFinished)
+                    ? 'bg-slate-700 text-slate-400 cursor-not-allowed opacity-70'
+                    : isPlaying
+                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 animate-pulse cursor-pointer'
+                    : 'bg-teal-500 hover:bg-teal-400 text-slate-950 cursor-pointer'
                 }`}
+                title={!coachMode && !isPlaying && playCount > 0 ? 'Exam Mode: Audio can only be played once' : undefined}
               >
                 {isLoadingAudio ? (
                   <>
@@ -424,6 +429,11 @@ export const ListeningAcademicTalkView: React.FC<Props> = ({
                   <>
                     <Pause className="w-4 h-4" />
                     <span>Pause Lecture</span>
+                  </>
+                ) : !coachMode && (playCount > 0 || listeningAudioFinished) ? (
+                  <>
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Audio Played (1/1)</span>
                   </>
                 ) : (
                   <>
@@ -442,13 +452,15 @@ export const ListeningAcademicTalkView: React.FC<Props> = ({
                   {showNotes ? 'Hide Notepad' : 'Notepad'}
                 </button>
 
-                <button
-                  onClick={() => setShowTranscript(!showTranscript)}
-                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-slate-800/80 text-slate-200 hover:text-white hover:bg-slate-700 border border-slate-700/60 transition-colors cursor-pointer"
-                >
-                  {showTranscript ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  {showTranscript ? 'Hide Script' : 'Show Script'}
-                </button>
+                {(coachMode || submitted) && (
+                  <button
+                    onClick={() => setShowTranscript(!showTranscript)}
+                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-slate-800/80 text-slate-200 hover:text-white hover:bg-slate-700 border border-slate-700/60 transition-colors cursor-pointer"
+                  >
+                    {showTranscript ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {showTranscript ? 'Hide Script' : 'Show Script'}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -505,7 +517,7 @@ export const ListeningAcademicTalkView: React.FC<Props> = ({
             )}
 
             {/* Revealed Script */}
-            {showTranscript && (
+            {(coachMode || submitted) && showTranscript && (
               <div className="mt-4 p-4 rounded-xl bg-slate-950/70 border border-slate-700 text-sm text-slate-200 leading-relaxed font-normal">
                 <div className="text-[11px] font-semibold text-teal-400 uppercase tracking-wider mb-1">
                   Full Lecture Script:
@@ -519,17 +531,10 @@ export const ListeningAcademicTalkView: React.FC<Props> = ({
         {/* Right Column: Comprehension Questions */}
         <div className={`space-y-5 ${rightColumnClassName}`}>
           {!listeningAudioFinished && !submitted && !coachMode ? (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
               <p className="text-sm text-slate-700 font-medium leading-relaxed">
-                🎧 Listen to the audio track completely. The comprehension questions will appear automatically once the audio finishes.
+                🎧 Listen to the audio track completely. In Exam Mode, the audio plays once and comprehension questions will appear automatically once the audio finishes.
               </p>
-              <button
-                type="button"
-                onClick={() => setListeningAudioFinished(true)}
-                className="text-xs font-semibold text-teal-700 hover:text-teal-900 underline whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Skip Audio &amp; Show Questions
-              </button>
             </div>
           ) : (
             <>

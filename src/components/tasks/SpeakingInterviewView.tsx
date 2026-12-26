@@ -1,4 +1,5 @@
 import { useAttemptTiming } from '../useAttemptTiming';
+import { InterviewerAvatar } from './InterviewerAvatar';
 import { parseDialogueLine } from '../../utils/voices';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { markUserAiRequest } from '../../utils/userActivity';
@@ -43,6 +44,7 @@ interface Props {
   apiKeyPromptText?: string;
   keyboardShortcutHint?: string;
   activeCardHighlightClass?: string;
+  interviewer?: SpeechSynthesisVoice;
 }
 
 export const SpeakingInterviewView: React.FC<Props> = ({
@@ -288,14 +290,26 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     const targetQ = task.questions[qIdx];
     if (!targetQ) return;
     const parsed = parseDialogueLine(targetQ.question);
-    const cleanQ = parsed.spokenText || stripSpeakerAndFormatting(targetQ.question);
+    const qMeta = targetQ as typeof targetQ & { spokenIntro?: string; transitionCue?: string };
+    const cleanQ = [
+      qMeta.spokenIntro,
+      qMeta.transitionCue,
+      parsed.spokenText || stripSpeakerAndFormatting(targetQ.question),
+    ]
+      .filter(Boolean)
+      .join(' ');
     const effGender = interviewerGender;
     const voice = interviewerVoice;
 
     // Pre-warm next question's first chunk in parallel if available
-    const nextQ = task.questions[qIdx + 1]?.question;
-    if (nextQ) {
-      const nextChunks = chunkTextForTTS(nextQ);
+    const nextItem = task.questions[qIdx + 1] as
+      | (typeof targetQ & { spokenIntro?: string; transitionCue?: string })
+      | undefined;
+    if (nextItem?.question) {
+      const nextFull = [nextItem.spokenIntro, nextItem.transitionCue, nextItem.question]
+        .filter(Boolean)
+        .join(' ');
+      const nextChunks = chunkTextForTTS(nextFull);
       if (nextChunks.length > 0) {
         fetchCloudTtsAudio(nextChunks[0], effGender, voice).catch(() => {});
       }
@@ -681,7 +695,8 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     answersRef.current = clearedAnswers;
     setAnswers(clearedAnswers);
 
-    const allowedSec = task.questions[qIdx]?.responseTimeSeconds || 45;
+    const baseSec = task.questions[qIdx]?.responseTimeSeconds || 45;
+    const allowedSec = coachMode ? Math.max(90, baseSec) : baseSec;
     setTimeLeft(allowedSec);
     setStep('speaking');
 
@@ -976,6 +991,21 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         <Headphones className="w-4 h-4 text-teal-700 shrink-0" />
         <span>Tip: Use headphones or a headset to prevent microphone echo and avoid picking up system audio.</span>
       </div>
+
+      {/* Virtual Interviewer Status Visual */}
+      <InterviewerAvatar
+        interviewerName={interviewerName}
+        interviewerGender={interviewerGender}
+        state={
+          activeAudioIdx !== null
+            ? 'speaking'
+            : micStatus === 'listening'
+            ? 'listening'
+            : 'idle'
+        }
+        questionNumber={currentQIndex + 1}
+        totalQuestions={task.questions.length}
+      />
 
       {micNotice && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3 text-xs text-amber-900 animate-in fade-in">

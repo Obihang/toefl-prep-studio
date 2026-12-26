@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Share2,
   Keyboard,
+  Megaphone,
 } from 'lucide-react';
 import { convertToScaledScore, convertScaledToBand6, savePracticeRecord } from '../../utils/scoreTracker';
 import { auth } from '../../firebase';
@@ -56,6 +57,7 @@ interface Props {
   rightColumnClassName?: string;
   footerBarClassName?: string;
   coachMode?: boolean;
+  voice?: SpeechSynthesisVoice;
 }
 
 export const DailyLifeView: React.FC<Props> = ({
@@ -83,8 +85,49 @@ export const DailyLifeView: React.FC<Props> = ({
     setCheckedQuestions({});
   }, [task.id, task.title]);
 
-  const format = (task.formatType || task.format || 'notice').toLowerCase();
   const textContent = task.contentText || task.text || task.notice || '';
+  const rawFormat = (task.formatType || task.format || '').trim().toLowerCase();
+
+  const format = React.useMemo(() => {
+    if (rawFormat === 'email' || rawFormat === 'e-mail') return 'email';
+    if (['text-chain', 'sms', 'message', 'chat', 'text', 'text-message'].includes(rawFormat)) {
+      return 'message';
+    }
+    if (['schedule', 'timetable', 'calendar', 'itinerary'].includes(rawFormat)) {
+      return 'schedule';
+    }
+    if (['advertisement', 'ad', 'flyer', 'promo', 'promotion'].includes(rawFormat)) {
+      return 'advertisement';
+    }
+    if (rawFormat === 'menu' || rawFormat === 'invoice' || rawFormat === 'social-post') {
+      return rawFormat;
+    }
+    if (rawFormat && rawFormat !== 'notice' && rawFormat !== 'document') {
+      return rawFormat;
+    }
+
+    // Content heuristics when format is omitted or generic 'notice'
+    const text = textContent || '';
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (/^(subject|from|to):/im.test(text) && (/\bsubject:/i.test(text) || /\bdear\b/i.test(text))) {
+      return 'email';
+    }
+    const chatLineCount = lines.filter((l) => /^[A-Z][a-zA-Z0-9 .]{1,22}:\s+\S/.test(l)).length;
+    if (chatLineCount >= 2 && chatLineCount >= Math.ceil(lines.length * 0.5)) {
+      return 'message';
+    }
+    const timeLineCount = lines.filter((l) =>
+      /\b\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?\b/.test(l) ||
+      /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i.test(l)
+    ).length;
+    if (timeLineCount >= 2) {
+      return 'schedule';
+    }
+    if (/\b(% off|discount|limited[- ]time|free admission|register today|sign up now|special offer|early bird|promo|flyer)\b/i.test(text)) {
+      return 'advertisement';
+    }
+    return 'notice';
+  }, [rawFormat, textContent]);
 
   const handleSelect = (qIdx: number, optIdx: number) => {
     if (submitted) return;
@@ -192,12 +235,15 @@ export const DailyLifeView: React.FC<Props> = ({
     switch (format) {
       case 'email':
         return { label: 'Official Email', icon: Mail, color: 'bg-blue-50 text-blue-700 border-blue-200' };
+      case 'message':
       case 'text-chain':
-        return { label: 'SMS / Chat Chain', icon: MessageSquare, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+        return { label: 'SMS / Chat Message', icon: MessageSquare, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
       case 'menu':
         return { label: 'Dining Menu', icon: Utensils, color: 'bg-amber-50 text-amber-700 border-amber-200' };
       case 'schedule':
         return { label: 'Campus Schedule', icon: Calendar, color: 'bg-purple-50 text-purple-700 border-purple-200' };
+      case 'advertisement':
+        return { label: 'Advertisement / Flyer', icon: Megaphone, color: 'bg-rose-50 text-rose-700 border-rose-200' };
       case 'invoice':
         return { label: 'Receipt / Invoice', icon: Receipt, color: 'bg-slate-100 text-slate-800 border-slate-300' };
       case 'social-post':
@@ -213,45 +259,61 @@ export const DailyLifeView: React.FC<Props> = ({
   const renderDocumentContent = () => {
     if (format === 'email') {
       const lines = textContent.split('\n');
-      const subjectLine = lines.find((l) => l.startsWith('Subject:')) || 'Subject: University Notice';
-      const bodyLines = lines.filter((l) => !l.startsWith('Subject:')).join('\n').trim();
+      const fromLine = lines.find((l) => /^from:/i.test(l.trim()));
+      const toLine = lines.find((l) => /^to:/i.test(l.trim()));
+      const subjectLine = lines.find((l) => /^subject:/i.test(l.trim())) || 'Subject: University Notice';
+      const bodyLines = lines
+        .filter((l) => !/^(subject|from|to):/i.test(l.trim()))
+        .join('\n')
+        .trim();
 
       return (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-          <div className="bg-slate-50 border-b border-slate-200 p-4 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="bg-blue-50/60 border-b border-slate-200 p-4 space-y-1.5">
+            <div className="flex items-center gap-2 text-xs text-slate-600">
               <span className="font-semibold text-slate-700">From:</span>
-              <span>{task.context || 'Campus Administration'}</span>
+              <span>{fromLine ? fromLine.replace(/^from:/i, '').trim() : (task.context || 'Campus Administration')}</span>
             </div>
-            <div className="flex items-center gap-2 text-xs text-slate-500">
+            <div className="flex items-center gap-2 text-xs text-slate-600">
               <span className="font-semibold text-slate-700">To:</span>
-              <span>All Registered Students</span>
+              <span>{toLine ? toLine.replace(/^to:/i, '').trim() : 'All Registered Students'}</span>
             </div>
             <div className="text-sm font-semibold text-slate-900 pt-1">
-              {subjectLine.replace('Subject:', '').trim()}
+              {subjectLine.replace(/^subject:/i, '').trim()}
             </div>
           </div>
-          <div className="p-5 text-sm text-slate-800 leading-relaxed whitespace-pre-line font-normal">
+          <div className="p-5 text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-line font-normal">
             {bodyLines}
           </div>
         </div>
       );
     }
 
-    if (format === 'text-chain') {
-      const messages = textContent.split('\n').filter(Boolean);
+    if (format === 'message' || format === 'text-chain') {
+      const messages = textContent.split('\n').filter((l) => l.trim().length > 0);
+      const speakers: string[] = [];
       return (
-        <div className="bg-slate-100 border border-slate-200 rounded-2xl p-5 shadow-xs max-w-xl mx-auto space-y-3">
-          <div className="text-center text-xs font-medium text-slate-400 pb-2 border-b border-slate-200">
-            {task.context || 'Group Chat — Active Today'}
+        <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs max-w-xl mx-auto space-y-3">
+          <div className="flex items-center justify-center gap-2 text-xs font-medium text-slate-500 pb-2 border-b border-slate-200">
+            <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+            <span>{task.context || 'Messages — Active Today'}</span>
           </div>
-          {messages.map((msg, i) => {
-            const isLeft = i % 2 === 0;
+          {messages.map((rawMsg, i) => {
+            const match = rawMsg.match(/^([A-Z][a-zA-Z0-9 .]{1,22}):\s+(.+)$/);
+            const sender = match ? match[1].trim() : '';
+            const body = match ? match[2].trim() : rawMsg;
+            if (sender && !speakers.includes(sender)) speakers.push(sender);
+            const isLeft = sender ? speakers.indexOf(sender) % 2 === 0 : i % 2 === 0;
             return (
               <div
                 key={i}
                 className={`flex flex-col ${isLeft ? 'items-start' : 'items-end'}`}
               >
+                {sender && (
+                  <span className="text-[11px] font-semibold text-slate-500 mb-1 px-1">
+                    {sender}
+                  </span>
+                )}
                 <div
                   className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed shadow-xs ${
                     isLeft
@@ -259,11 +321,96 @@ export const DailyLifeView: React.FC<Props> = ({
                       : 'bg-teal-700 text-white rounded-tr-xs'
                   }`}
                 >
-                  {msg}
+                  {body}
                 </div>
               </div>
             );
           })}
+        </div>
+      );
+    }
+
+    if (format === 'schedule') {
+      const lines = textContent.split('\n').map((l) => l.trim()).filter(Boolean);
+      const rows: Array<{ slot: string; detail: string }> = [];
+      const notes: string[] = [];
+
+      lines.forEach((line) => {
+        const pipeParts = line.split('|').map((p) => p.trim()).filter(Boolean);
+        if (pipeParts.length >= 2) {
+          rows.push({ slot: pipeParts[0], detail: pipeParts.slice(1).join(' · ') });
+          return;
+        }
+        const colonMatch = line.match(
+          /^((?:\d{1,2}:\d{2}(?:\s*(?:AM|PM|am|pm))?(?:\s*[-–—]\s*\d{1,2}:\d{2}(?:\s*(?:AM|PM|am|pm))?)?)|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(?:\/(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun))?)\s*[:\-–—]\s*(.+)$/i
+        );
+        if (colonMatch) {
+          rows.push({ slot: colonMatch[1].trim(), detail: colonMatch[2].trim() });
+          return;
+        }
+        notes.push(line);
+      });
+
+      return (
+        <div className="bg-white border border-purple-200 rounded-xl overflow-hidden shadow-xs">
+          <div className="bg-purple-50 border-b border-purple-200 px-5 py-3.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-purple-700 shrink-0" />
+              <span className="text-xs font-bold text-purple-900 uppercase tracking-wider">
+                {task.context || 'Official Schedule & Timetable'}
+              </span>
+            </div>
+            <span className="text-[11px] font-semibold text-purple-700 bg-white px-2 py-0.5 rounded-full border border-purple-200">
+              Timetable
+            </span>
+          </div>
+          {rows.length > 0 ? (
+            <div className="divide-y divide-slate-100">
+              {rows.map((row, idx) => (
+                <div
+                  key={idx}
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-4 px-5 py-3 text-sm hover:bg-purple-50/30 transition-colors"
+                >
+                  <div className="sm:col-span-4 font-semibold text-purple-900 font-mono text-xs sm:text-sm">
+                    {row.slot}
+                  </div>
+                  <div className="sm:col-span-8 text-slate-800 leading-relaxed">
+                    {row.detail}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-5 text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-line">
+              {textContent}
+            </div>
+          )}
+          {rows.length > 0 && notes.length > 0 && (
+            <div className="bg-slate-50 border-t border-slate-200 px-5 py-3 text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+              {notes.join('\n')}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (format === 'advertisement') {
+      return (
+        <div className="bg-gradient-to-br from-rose-50/70 via-white to-amber-50/60 border-2 border-rose-200 rounded-xl overflow-hidden shadow-xs">
+          <div className="bg-rose-700 text-white px-5 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Megaphone className="w-4 h-4 text-amber-200 shrink-0" />
+              <span className="text-xs font-bold uppercase tracking-wider">
+                {task.context || 'Campus Flyer & Promotion'}
+              </span>
+            </div>
+            <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-300 text-rose-950 px-2 py-0.5 rounded-full">
+              Promo Flyer
+            </span>
+          </div>
+          <div className="p-5 sm:p-6 text-slate-800 leading-relaxed text-sm sm:text-base whitespace-pre-line font-normal">
+            {textContent}
+          </div>
         </div>
       );
     }
@@ -282,7 +429,7 @@ export const DailyLifeView: React.FC<Props> = ({
     }
 
     return (
-      <div className="bg-white border-2 border-slate-200 rounded-xl p-6 shadow-xs relative">
+      <div className="bg-white border-2 border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs relative">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-teal-600"></span>
@@ -291,7 +438,7 @@ export const DailyLifeView: React.FC<Props> = ({
             </span>
           </div>
           <span className="text-xs text-slate-400">
-            {textContent.split(/\s+/).length} words
+            {textContent.split(/\s+/).filter(Boolean).length} words
           </span>
         </div>
         <div className="text-slate-800 leading-relaxed text-sm sm:text-base whitespace-pre-line font-normal">

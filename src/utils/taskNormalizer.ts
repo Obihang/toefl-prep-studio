@@ -9,6 +9,7 @@ import {
 } from '../constants/filters';
 import { TASK_DEFINITIONS, TaskTypeId } from '../types/taskTypes';
 import { inferGender } from './voices';
+import { validateSceneMetadata, inferFallbackScene } from './sceneMetadataValidator';
 
 const CANONICAL_TASK_IDS = new Set<string>(TASK_DEFINITIONS.map((t) => t.id));
 
@@ -1610,13 +1611,17 @@ export function normalizeTaskContent(taskType: string, rawTask: any): any {
       }
 
       const isCoachLr = Boolean(task.coachMode || task.mode === 'coach' || rawSentences.length > 7);
+      const finalSentences = rawSentences.slice(0, isCoachLr ? 12 : 7);
+      const validatedScene = validateSceneMetadata(task.sceneMetadata);
+      const sceneMetadata = validatedScene || inferFallbackScene(task.topic, title, finalSentences);
 
       return {
         ...task,
         title,
         speakerName,
         speakerGender,
-        sentences: rawSentences.slice(0, isCoachLr ? 12 : 7),
+        sentences: finalSentences,
+        sceneMetadata,
       };
     }
 
@@ -1639,8 +1644,10 @@ export function normalizeTaskContent(taskType: string, rawTask: any): any {
           if (!qText) return null;
           return {
             id: q?.id,
+            ...(typeof q?.spokenIntro === 'string' && q.spokenIntro.trim() ? { spokenIntro: q.spokenIntro.trim() } : {}),
+            ...(typeof q?.transitionCue === 'string' && q.transitionCue.trim() ? { transitionCue: q.transitionCue.trim() } : {}),
             question: qText,
-            prepTimeSeconds: q?.prepTimeSeconds === 0 ? 0 : Number(q?.prepTimeSeconds) || 15,
+            prepTimeSeconds: q?.prepTimeSeconds === 0 ? 0 : Number(q?.prepTimeSeconds) || 0,
             responseTimeSeconds: Number(q?.responseTimeSeconds) || 45,
             suggestedPoints:
               Array.isArray(q?.suggestedPoints) && q.suggestedPoints.length > 0

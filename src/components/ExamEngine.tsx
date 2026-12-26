@@ -1754,7 +1754,7 @@ export const ExamEngine: React.FC = () => {
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                <span>⏱️ Standard simulation</span>
+                <span>⏱️ Official 2026 Simulation (Estimated)</span>
                 <span className="font-mono text-[11px] opacity-85">~90m</span>
               </button>
               <button

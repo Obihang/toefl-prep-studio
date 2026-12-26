@@ -12,6 +12,8 @@ import { parseDialogueLine } from '../../utils/voices';
 import { evaluateLocally } from '../../utils/localEvaluator';
 import { scoreListenRepeatSentence } from '../../utils/toeflScoring';
 import type { ExamTaskBundle } from '../ExamEngine';
+import { ListenRepeatSceneViewer } from '../tasks/scenes/ListenRepeatSceneViewer';
+import { InterviewerAvatar } from '../tasks/InterviewerAvatar';
 import { primary, secondary, Clock, type Submit } from './Controls';
 
 export function makeVoices() {
@@ -112,7 +114,10 @@ export function Speaking({
 }) {
   const task = bundle.speaking;
   const prompts = interview
-    ? task.questions.map((q) => q.question)
+    ? task.questions.map((q) => {
+        const qMeta = q as typeof q & { spokenIntro?: string; transitionCue?: string };
+        return [qMeta.spokenIntro, qMeta.transitionCue, q.question].filter(Boolean).join(' ');
+      })
     : bundle.listenRepeat.sentences.map((s) => s.replace(/\|/g, ' '));
   const [responses, setResponses] = useState<Response[]>([]);
   const [phase, setPhase] = useState<Phase>('checking');
@@ -245,6 +250,36 @@ export function Speaking({
       <h2 className="font-semibold">
         {interview ? 'Question' : 'Sentence'} {i + 1} of {prompts.length}
       </h2>
+      {interview ? (
+        <div className="text-left">
+          <InterviewerAvatar
+            interviewerName={task.interviewerName}
+            interviewerGender={task.interviewerGender}
+            state={
+              phase === 'playing'
+                ? 'speaking'
+                : phase === 'recording'
+                ? 'listening'
+                : 'idle'
+            }
+            questionNumber={i + 1}
+            totalQuestions={prompts.length}
+          />
+        </div>
+      ) : (
+        <div className="text-left">
+          <ListenRepeatSceneViewer
+            sceneMetadata={(bundle.listenRepeat as { sceneMetadata?: unknown }).sceneMetadata}
+            topic={bundle.listenRepeat.topic}
+            title={bundle.listenRepeat.title}
+            sentences={bundle.listenRepeat.sentences}
+            activeIndex={i}
+            isPlaying={phase === 'playing'}
+            isRecording={phase === 'recording'}
+            coachMode={false}
+          />
+        </div>
+      )}
       {phase === 'playing' ? (
         <Playback key={i} text={prompts[i]} male={male} voices={voices} onDone={() => void record()} />
       ) : (

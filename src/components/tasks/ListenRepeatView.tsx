@@ -1,4 +1,5 @@
 import { MemoryTrainer } from './MemoryTrainer';
+import { ListenRepeatSceneViewer } from './scenes/ListenRepeatSceneViewer';
 import { useAttemptTiming } from '../useAttemptTiming';
 import { parseDialogueLine } from '../../utils/voices';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
@@ -25,6 +26,7 @@ interface Props {
   keyboardShortcutHint?: string;
   activeCardHighlightClass?: string;
   coachMode?: boolean;
+  narrator?: SpeechSynthesisVoice;
 }
 
 interface SentenceState {
@@ -1004,6 +1006,18 @@ export const ListenRepeatView: React.FC<Props> = ({
         <Headphones className="w-4 h-4 text-teal-700 shrink-0" />
         <span>Tip: Use headphones or a headset to prevent microphone echo and ensure clean acoustic scoring.</span>
       </div>
+
+      {/* Synchronized Visual Scene Illustration (no text/transcript leakage in Exam Mode) */}
+      <ListenRepeatSceneViewer
+        sceneMetadata={(task as { sceneMetadata?: unknown }).sceneMetadata}
+        topic={task.topic}
+        title={task.title}
+        sentences={task.sentences}
+        activeIndex={activeAudioIdx ?? activeMicIdx ?? currentIndex}
+        isPlaying={activeAudioIdx !== null}
+        isRecording={micStatus === 'listening'}
+        coachMode={Boolean(coachMode)}
+      />
 
       {micError && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3 text-xs text-amber-900 animate-in fade-in">

@@ -77,6 +77,8 @@ interface Props {
   coachMode?: boolean;
   onNextTask?: () => void;
   onComplete?: (result: number) => void;
+  speakerA?: SpeechSynthesisVoice;
+  speakerB?: SpeechSynthesisVoice;
 }
 
 export const ListeningChooseResponseView: React.FC<Props> = ({
@@ -124,6 +126,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
   const { submitTime } = useAttemptTiming(isPlaying || isLoadingAudio);
   const [showTranscript, setShowTranscript] = useState(false);
   const [playCounts, setPlayCounts] = useState<Record<number, number>>({});
+  const [finishedItems, setFinishedItems] = useState<Record<number, boolean>>({});
   const [audioSpeed, setAudioSpeed] = useState<number>(1.0);
   const [revealedHints, setRevealedHints] = useState<Record<number, boolean>>({});
   const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
@@ -148,6 +151,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
     setIsLoadingAudio(false);
     setShowTranscript(false);
     setPlayCounts({});
+    setFinishedItems({});
     setRevealedHints({});
     setCheckedItems({});
   }, [task.id, task.title]);
@@ -221,6 +225,9 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
 
   const playPromptForIndex = useCallback(
     async (targetIdx: number) => {
+      if (!coachMode && ((playCounts[targetIdx] || 0) > 0 || finishedItems[targetIdx])) {
+        return;
+      }
       const item = items[targetIdx];
       if (!item) return;
       const rawText =
@@ -270,6 +277,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
             if (playbackSessionRef.current === currentSession) {
               setIsPlaying(false);
               setIsLoadingAudio(false);
+              setFinishedItems((prev) => ({ ...prev, [targetIdx]: true }));
             }
           },
           onError: () => {
@@ -286,7 +294,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
         }
       }
     },
-    [items, itemVoices, coachMode, audioSpeed]
+    [items, itemVoices, coachMode, audioSpeed, playCounts, finishedItems]
   );
 
   // Auto-play spoken prompt when advancing to the next item (chooseResponseActiveIdx changing to 1, 2, 3, 4 when !chooseResponseSubmitted)
@@ -435,6 +443,8 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
     setChooseResponseSubmitted(false);
     setShowTranscript(false);
     setIsPlaying(false);
+    setFinishedItems({});
+    setPlayCounts({});
     setChooseResponseActiveIdx(0);
   };
 
@@ -538,11 +548,15 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
             <button
               type="button"
               onClick={handlePlayAudio}
-              className={`flex items-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition-all shadow-md cursor-pointer ${
-                isPlaying
-                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 animate-pulse'
-                  : 'bg-teal-500 hover:bg-teal-400 text-slate-950'
+              disabled={!coachMode && !isPlaying && (currentPlayCount > 0 || Boolean(finishedItems[currentIndex]))}
+              className={`flex items-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition-all shadow-md ${
+                !coachMode && !isPlaying && (currentPlayCount > 0 || Boolean(finishedItems[currentIndex]))
+                  ? 'bg-slate-700 text-slate-400 cursor-not-allowed opacity-70'
+                  : isPlaying
+                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 animate-pulse cursor-pointer'
+                  : 'bg-teal-500 hover:bg-teal-400 text-slate-950 cursor-pointer'
               }`}
+              title={!coachMode && !isPlaying && currentPlayCount > 0 ? 'Exam Mode: Audio can only be played once' : undefined}
             >
               {isLoadingAudio ? (
                 <>
@@ -553,6 +567,11 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
                 <>
                   <Pause className="w-5 h-5" />
                   <span>Pause Audio</span>
+                </>
+              ) : !coachMode && (currentPlayCount > 0 || Boolean(finishedItems[currentIndex])) ? (
+                <>
+                  <Play className="w-5 h-5 fill-current" />
+                  <span>Audio Played (1/1)</span>
                 </>
               ) : (
                 <>
@@ -625,7 +644,14 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Answer Choices */}
+      {/* Answer Choices (Hidden in Exam Mode until current item's audio finishes) */}
+      {!coachMode && !submitted && !finishedItems[currentIndex] ? (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 text-center">
+          <p className="text-sm text-slate-700 font-medium leading-relaxed">
+            🎧 Listen to the spoken prompt completely. In Exam Mode, the audio plays once and answer choices will appear automatically once the audio finishes.
+          </p>
+        </div>
+      ) : (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
           <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
@@ -747,6 +773,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
           })}
         </div>
       </div>
+      )}
 
       {/* Post-Submission or Coach Check Explanation for Current Item */}
       {(submitted || (coachMode && checkedItems[currentIndex])) && (

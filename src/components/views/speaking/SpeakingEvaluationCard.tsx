@@ -116,7 +116,7 @@ export const SpeakingEvaluationCard: React.FC<SpeakingEvaluationCardProps> = ({
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-lg text-center">
-            <div className="text-[10px] text-teal-700 font-semibold uppercase tracking-wider">TOEFL Band (1-6)</div>
+            <div className="text-[10px] text-teal-700 font-semibold uppercase tracking-wider">Est. Practice Band</div>
             <div className="text-base font-mono font-bold text-teal-900">
               Band {bandScore.toFixed(1)} / 6.0
             </div>

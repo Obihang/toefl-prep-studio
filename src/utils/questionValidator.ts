@@ -1,4 +1,5 @@
 import { canonicalizeTaskType, validateNormalizedTask } from './taskNormalizer';
+import { validateSceneMetadata } from './sceneMetadataValidator';
 
 /**
  * Quality gate validator to purge low-quality stubs and ensure 2026 ETS TOEFL iBT standards.
@@ -75,11 +76,46 @@ export function isHighQualityTask(task: any, taskType: string): boolean {
 
     case 'listen-repeat': {
       const sentences = Array.isArray(task.sentences) ? task.sentences : [];
+      const welcomeCount = sentences.filter((s: string) =>
+        /^\s*welcome\s+to\b/i.test(String(s || '')),
+      ).length;
+      if (welcomeCount > 1) return false;
+      if (task.sceneMetadata && !validateSceneMetadata(task.sceneMetadata)) return false;
       return (
         sentences.length >= 7 &&
         sentences.every((s: string) => countWords(String(s || '').replace(/\|/g, ' ')) >= 5) &&
         validateNormalizedTask(canonicalType, task)
       );
+    }
+
+    case 'daily-life': {
+      const text = String(task.passage || task.text || task.content || '');
+      const questions = Array.isArray(task.questions) ? task.questions : [];
+      return countWords(text) >= 15 && questions.length >= 2 && validateNormalizedTask(canonicalType, task);
+    }
+
+    case 'listening-choose-response': {
+      const items = Array.isArray(task.items) ? task.items : Array.isArray(task.questions) ? task.questions : [];
+      if (items.length > 0) {
+        return items.every((it: any) => {
+          const opts = Array.isArray(it?.options) ? it.options : [];
+          return Boolean(it?.prompt || it?.spokenPrompt || it?.audioText) && opts.length === 4;
+        });
+      }
+      const opts = Array.isArray(task.options) ? task.options : [];
+      return Boolean(task.prompt || task.spokenPrompt || task.audioText) && opts.length === 4;
+    }
+
+    case 'listening-announcement': {
+      const script = String(task.script || task.announcement || task.text || '');
+      const questions = Array.isArray(task.questions) ? task.questions : [];
+      return countWords(script) >= 35 && questions.length >= 2 && validateNormalizedTask(canonicalType, task);
+    }
+
+    case 'listening-academic-talk': {
+      const script = String(task.script || task.lecture || task.text || '');
+      const questions = Array.isArray(task.questions) ? task.questions : [];
+      return countWords(script) >= 70 && questions.length >= 3 && validateNormalizedTask(canonicalType, task);
     }
 
     case 'speaking-interview': {

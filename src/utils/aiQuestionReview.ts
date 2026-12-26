@@ -212,6 +212,8 @@ export async function reviewTask(taskType: string, t: any, reviewer?: Reviewer):
             : [str(t.professorPrompt), str(t.s1?.text), str(t.s2?.text)];
     if (parts.length < (kind === 'write-email' ? 3 : 1) || parts.some((p) => !p))
       return manual('Incomplete speaking or writing prompt.');
+    if (kind === 'listen-repeat' && parts.some((p) => /^\s*welcome\s+to\b/i.test(p)))
+      return manual('Listen & Repeat should not open with a repetitive "Welcome to..." greeting.');
     return ask({ kind, mode: 'prompt', parts }, (result) => {
       if (issue(result)) return manual(issue(result));
       return result.ok === true ? pass : invalid();

@@ -41,6 +41,8 @@ export interface ListeningTask {
   questionDocId?: string;
 }
 
+import type { ListenRepeatSceneMetadata } from '../types/listenRepeatScene';
+
 export interface ListenRepeatTask {
   id: string;
   title: string;
@@ -49,6 +51,7 @@ export interface ListenRepeatTask {
   sentences: string[];
   speakerName: string;
   speakerGender: 'male' | 'female' | 'unknown';
+  sceneMetadata?: ListenRepeatSceneMetadata;
   audioUrl?: string | null;
   audioClips?: Array<{ speaker: string; url: string }> | null;
   questionDocId?: string;
@@ -56,6 +59,8 @@ export interface ListenRepeatTask {
 
 export interface InterviewQuestionItem {
   id?: string;
+  spokenIntro?: string;
+  transitionCue?: string;
   question: string;
   prepTimeSeconds: number;
   responseTimeSeconds: number;
@@ -82,6 +87,7 @@ export interface BuildSentenceItem {
   framePrefix?: string;
   frameSuffix?: string;
   targetChunks: string[];
+  alternativeTargets?: string[];
   distractorChunks?: string[];
   words: string[];
   scrambledWords?: string[];
@@ -273,7 +279,7 @@ export const CURATED_READING_PASSAGES: ReadingPassageTask[] = [
     level: 'advanced',
     topic: 'environment',
     passage:
-      'Heavy industries such as steelmaking, cement production, and chemical synthesis account for nearly a third of global greenhouse gas emissions. Unlike light passenger transportation, which can transition relatively smoothly to lithium-ion electrification, heavy industrial processes require high-grade thermal heat exceeding 1,000 degrees Celsius, temperatures difficult to attain economically via standard electric resistive heating. Furthermore, chemical reactions inherent to cement calcination release carbon dioxide as an unavoidable stoichiometric byproduct, independent of fuel choice. Consequently, deep decarbonization in these "hard-to-abate" sectors necessitates a multipronged technological portfolio: green hydrogen derived from water electrolysis for blast furnace reduction, point-source carbon capture and geological sequestration (CCS), and the development of alternative pozzolanic binders.',
+      'Heavy industries such as steelmaking, cement production, and chemical synthesis account for nearly a third of global greenhouse gas emissions. Unlike light passenger transportation, which can transition relatively smoothly to lithium-ion electrification, heavy industrial processes require high-grade thermal heat exceeding 1,000 degrees Celsius, temperatures difficult to attain economically via standard electric resistive heating. Furthermore, chemical reactions inherent to cement calcination release carbon dioxide as an unavoidable stoichiometric byproduct, independent of fuel choice. Additionally, the sheer scale of industrial material throughput means that any replacement technology must achieve gigaton-level deployment within decades to meaningfully alter the emissions trajectory. Consequently, deep decarbonization in these "hard-to-abate" sectors necessitates a multipronged technological portfolio: green hydrogen derived from water electrolysis for blast furnace reduction, point-source carbon capture and geological sequestration (CCS), and the development of alternative pozzolanic binders that can partially replace traditional Portland cement clinker.',
     questions: [
       {
         q: 'According to the passage, why is heavy industrial decarbonization more challenging than passenger vehicle electrification?',
@@ -333,7 +339,7 @@ export const CURATED_READING_PASSAGES: ReadingPassageTask[] = [
     level: 'intermediate',
     topic: 'campus-life',
     passage:
-      'The flipped classroom is an instructional strategy that reverses traditional educational dynamics by delivering didactic instructional content outside the classroom—frequently via pre-recorded video lectures—while moving homework and problem-solving activities into the physical classroom session. Proponents argue this inverted structure fosters higher student engagement because instructional contact hours are dedicated to active peer collaboration, dialectic inquiry, and direct instructor mentorship rather than passive listening. However, educational researchers note that the model relies heavily on autonomous student self-regulation; undergraduates who fail to complete foundational preparatory viewings struggle to participate meaningfully in synchronous discussions, exacerbating achievement divides between highly self-directed and less disciplined cohorts.',
+      'The flipped classroom is an instructional strategy that reverses traditional educational dynamics by delivering didactic instructional content outside the classroom—frequently via pre-recorded video lectures—while moving homework and problem-solving activities into the physical classroom session. Proponents argue this inverted structure fosters higher student engagement because instructional contact hours are dedicated to active peer collaboration, dialectic inquiry, and direct instructor mentorship rather than passive listening. Moreover, the approach enables instructors to provide timely, targeted feedback on student misconceptions during in-class activities, transforming assessment from a summative endpoint into a formative loop that accelerates conceptual mastery. However, educational researchers note that the model relies heavily on autonomous student self-regulation; undergraduates who fail to complete foundational preparatory viewings struggle to participate meaningfully in synchronous discussions, exacerbating achievement divides between highly self-directed and less disciplined cohorts.',
     questions: [
       {
         q: 'According to the passage, what is the core premise of the flipped classroom model?',
@@ -536,43 +542,250 @@ Dr. Campbell: Wonderful—ask Professor Martinez to sign this waiver form during
 export const CURATED_LISTEN_REPEAT: ListenRepeatTask[] = [
   {
     id: 'lr-1',
-    title: 'Biology Laboratory Safety Orientation',
+    title: 'Operating the Breakroom Coffee Machine',
     level: 'intermediate',
-    topic: 'campus-life',
-    speakerName: 'Sarah (Lab Coordinator)',
+    topic: 'everyday-instructions',
+    speakerName: 'Elena (Office Coordinator)',
     speakerGender: 'female',
     sentences: [
-      'Welcome to the undergraduate biology laboratory.',
-      'Please store your backpacks inside the hallway lockers.',
-      'Safety goggles and lab coats are required at all times.',
-      'You will find clean glass slides inside the top cabinet drawer.',
-      'Make sure to calibrate your microscope carefully before examining the tissue samples.',
-      'Dispose of all used pipettes and gloves in the labeled biohazard container near the sink.',
-      'If any chemical spill occurs during the experiment, notify your laboratory supervisor immediately for assistance.',
+      'First, fill the clear water reservoir.',
+      'Next, place a fresh paper filter inside.',
+      'Set the brew timer for seven in the morning.',
+      'Remember to empty the removable drip tray after each cycle.',
+      'Press the medium roast button on the digital control panel.',
+      'Do not pour water above the maximum water level line marked inside.',
+      'Run a descaling cycle once per month whenever the red cleaning indicator begins flashing.',
     ],
+    sceneMetadata: {
+      sceneId: 'coffee-machine',
+      theme: 'Household Appliances',
+      title: 'Breakroom Coffee Machine Guide',
+      sentenceHighlights: [
+        { zoneId: 'reservoir', action: 'glow' },
+        { zoneId: 'filter', action: 'pulse' },
+        { zoneId: 'timer', action: 'glow' },
+        { zoneId: 'drip-tray', action: 'pulse' },
+        { zoneId: 'control-panel', action: 'glow' },
+        { zoneId: 'max-water-level', action: 'pulse' },
+        { zoneId: 'cleaning-indicator', action: 'glow' },
+      ],
+    },
   },
   {
     id: 'lr-2',
-    title: 'University Library Research Tour',
+    title: 'University Library Self-Service & Study Areas',
     level: 'upper-intermediate',
-    topic: 'campus-life',
+    topic: 'library-facilities',
     speakerName: 'Marcus (Head Librarian)',
     speakerGender: 'male',
     sentences: [
-      'Welcome to the main university library.',
-      'Our reference desk is located on this floor.',
-      'You can borrow up to ten books with your card.',
-      'Quiet individual study carrels are available on the third and fourth floors.',
-      'Group collaboration rooms must be reserved online at least one day in advance.',
-      'Our digital archive provides instant access to thousands of peer-reviewed academic journals and historical newspapers.',
-      'If you need help locating rare primary sources, please schedule a consultation with a research librarian.',
+      'Our reference desk opens at eight.',
+      'Scan your student card at the self-checkout kiosk.',
+      'You can find current periodicals along the central book stacks.',
+      'Quiet individual study carrels are reserved on the third floor.',
+      'Please pick up your printed documents from the color printer station.',
+      'Drop all overdue hardcover volumes into the outdoor return slot before midnight.',
+      'If you need a quiet space for your team, reserve a group study room online.',
     ],
+    sceneMetadata: {
+      sceneId: 'library-floor',
+      theme: 'Library Facilities',
+      title: 'Library Floor Orientation',
+      sentenceHighlights: [
+        { zoneId: 'reference-desk', action: 'glow' },
+        { zoneId: 'self-checkout', action: 'pulse' },
+        { zoneId: 'book-stacks', action: 'glow' },
+        { zoneId: 'quiet-study', action: 'pulse' },
+        { zoneId: 'printer-station', action: 'glow' },
+        { zoneId: 'return-slot', action: 'pulse' },
+        { zoneId: 'group-room', action: 'glow' },
+      ],
+    },
+  },
+  {
+    id: 'lr-3',
+    title: 'Central Train Station Ticket & Platform Guide',
+    level: 'intermediate',
+    topic: 'public-transportation',
+    speakerName: 'David (Station Attendant)',
+    speakerGender: 'male',
+    sentences: [
+      'Buy your commuter pass at the kiosk.',
+      'Check the overhead departure board for track updates.',
+      'Tap your smart card firmly on the automated fare gate.',
+      'Follow the blue signs toward the express eastbound platform.',
+      'Heavy suitcases may be stored inside the coin-operated luggage lockers.',
+      'You can inspect the regional route map beside the main entrance.',
+      'Passengers waiting for delayed regional trains may use the heated seating area.',
+    ],
+    sceneMetadata: {
+      sceneId: 'transit-station',
+      theme: 'Public Transportation',
+      title: 'Central Transit Concourse',
+      sentenceHighlights: [
+        { zoneId: 'ticket-kiosk', action: 'glow' },
+        { zoneId: 'departure-board', action: 'pulse' },
+        { zoneId: 'fare-gate', action: 'glow' },
+        { zoneId: 'platform-sign', action: 'pulse' },
+        { zoneId: 'luggage-locker', action: 'glow' },
+        { zoneId: 'route-map', action: 'pulse' },
+        { zoneId: 'waiting-bench', action: 'glow' },
+      ],
+    },
+  },
+  {
+    id: 'lr-4',
+    title: 'Art Museum Audio Tour & Gallery Rules',
+    level: 'intermediate',
+    topic: 'museums-tourism',
+    speakerName: 'Claire (Museum Guide)',
+    speakerGender: 'female',
+    sentences: [
+      'Stop by the main information desk first.',
+      'Pick up a complimentary audio guide headset there.',
+      'Keep a safe distance from the marble sculpture pedestal.',
+      'Flash photography is prohibited near the nineteenth-century oil paintings.',
+      'Grab a folded gallery map before heading to the east wing.',
+      'Exhibition catalogs and postcards are available inside the museum gift shop.',
+      'Please use the side exit stairs whenever the main elevator is under maintenance.',
+    ],
+    sceneMetadata: {
+      sceneId: 'museum-gallery',
+      theme: 'Museums & Tourism',
+      title: 'Museum Gallery Tour',
+      sentenceHighlights: [
+        { zoneId: 'info-desk', action: 'glow' },
+        { zoneId: 'audio-guide', action: 'pulse' },
+        { zoneId: 'sculpture-pedestal', action: 'glow' },
+        { zoneId: 'wall-painting', action: 'pulse' },
+        { zoneId: 'gallery-map', action: 'glow' },
+        { zoneId: 'gift-shop', action: 'pulse' },
+        { zoneId: 'exit-stairs', action: 'glow' },
+      ],
+    },
+  },
+  {
+    id: 'lr-5',
+    title: 'Culinary Workshop Kitchen Preparation',
+    level: 'upper-intermediate',
+    topic: 'cooking-food-prep',
+    speakerName: 'Chef Hannah',
+    speakerGender: 'female',
+    sentences: [
+      'Chop the fresh herbs on the wooden board.',
+      'Preheat the front gas burner to medium heat.',
+      'Use the glass measuring cup for the vegetable broth.',
+      'Whisk the dry ingredients together in the large mixing bowl.',
+      'Turn the oven dial to three hundred and seventy-five degrees.',
+      'Return each labeled jar to the upper spice rack after measuring.',
+      'Listen for the silver timer bell before removing the pastry tray from the oven.',
+    ],
+    sceneMetadata: {
+      sceneId: 'kitchen-prep',
+      theme: 'Cooking & Food Preparation',
+      title: 'Culinary Kitchen Station',
+      sentenceHighlights: [
+        { zoneId: 'cutting-board', action: 'glow' },
+        { zoneId: 'stove-burner', action: 'pulse' },
+        { zoneId: 'measuring-cup', action: 'glow' },
+        { zoneId: 'mixing-bowl', action: 'pulse' },
+        { zoneId: 'oven-dial', action: 'glow' },
+        { zoneId: 'spice-rack', action: 'pulse' },
+        { zoneId: 'timer-bell', action: 'glow' },
+      ],
+    },
+  },
+  {
+    id: 'lr-6',
+    title: 'Campus Recreation Center Check-In',
+    level: 'intermediate',
+    topic: 'sports-recreation',
+    speakerName: 'Jordan (Facility Manager)',
+    speakerGender: 'male',
+    sentences: [
+      'Show your member pass at the counter.',
+      'Store your street shoes inside the locker room.',
+      'Stay in the outer lane on the indoor running track.',
+      'Check the digital scoreboard above the basketball court for game times.',
+      'Return borrowed tennis rackets to the metal equipment rack before leaving.',
+      'Refill your reusable bottle at the filtered hydration station near the hallway.',
+      'Report any minor sprains immediately to the staff at the first-aid station.',
+    ],
+    sceneMetadata: {
+      sceneId: 'sports-complex',
+      theme: 'Sports & Recreation',
+      title: 'Campus Recreation Center',
+      sentenceHighlights: [
+        { zoneId: 'check-in-counter', action: 'glow' },
+        { zoneId: 'locker-room', action: 'pulse' },
+        { zoneId: 'running-track', action: 'glow' },
+        { zoneId: 'court-scoreboard', action: 'pulse' },
+        { zoneId: 'equipment-rack', action: 'glow' },
+        { zoneId: 'hydration-station', action: 'pulse' },
+        { zoneId: 'first-aid', action: 'glow' },
+      ],
+    },
   },
 ];
 
 export const CURATED_SPEAKING_INTERVIEWS: SpeakingInterviewTask[] = [
   {
     id: 'si-1',
+    title: 'Reading Habits & Modern Book Formats',
+    level: 'intermediate',
+    topic: 'everyday-life',
+    interviewerName: 'Claire Bennett',
+    interviewerGender: 'female',
+    context: 'A conversational interview about personal reading habits, environments, and how reading preferences are changing.',
+    questions: [
+      {
+        spokenIntro: "Thank you for joining me today. I'd like to ask you a few questions about your reading habits.",
+        question: 'To begin with, what kinds of books, articles, or stories do you enjoy reading in your free time, and why?',
+        prepTimeSeconds: 0,
+        responseTimeSeconds: 45,
+        suggestedPoints: [
+          'Name a specific genre or format you enjoy',
+          'Explain why it appeals to you with a concrete example',
+        ],
+        sampleAnswer: 'In my free time, I really enjoy reading short science fiction stories and mystery novels. I like them because the fast-paced plots help me unwind after a busy day of classes. For example, last month I read a collection of short stories during my morning train commute, and each chapter gave me something imaginative to think about.',
+      },
+      {
+        transitionCue: 'I see. Thank you for sharing that.',
+        question: 'When you are reading for pleasure, do you prefer a completely quiet environment or some background noise? Please explain why.',
+        prepTimeSeconds: 0,
+        responseTimeSeconds: 45,
+        suggestedPoints: [
+          'State your preference clearly',
+          'Give a specific reason and personal example',
+        ],
+        sampleAnswer: 'When I read for pleasure, I prefer a quiet room with minimal distractions. Background conversations make it harder for me to picture the scenes in a story. For instance, I usually read in an armchair by my bedroom window in the evening, which lets me stay fully immersed in the book.',
+      },
+      {
+        transitionCue: "Interesting. Now I'd like to hear your opinion about a broader trend.",
+        question: 'Many people today listen to audiobooks instead of reading printed books. Do you think listening to a book offers the same benefits as reading it on paper?',
+        prepTimeSeconds: 0,
+        responseTimeSeconds: 45,
+        suggestedPoints: [
+          'Compare convenience and comprehension between audio and print',
+          'Support your view with an example',
+        ],
+        sampleAnswer: 'I think audiobooks and printed books offer slightly different benefits. Audiobooks are wonderful for multitasking while walking or commuting, and a skilled narrator brings dialogue to life. However, printed books make it easier to pause, reread complex passages, and remember specific details.',
+      },
+      {
+        transitionCue: 'Thank you. I have one final question for you.',
+        question: 'Some people believe that short online videos are replacing long-form reading among young adults. Do you agree or disagree? Please explain your reasoning.',
+        prepTimeSeconds: 0,
+        responseTimeSeconds: 45,
+        suggestedPoints: [
+          'State whether you agree or disagree right away',
+          'Provide reasoning and a real-world observation',
+        ],
+        sampleAnswer: 'I partially agree that short videos compete heavily for people’s attention, especially late at night. However, I do not think they will completely replace long-form reading. Many young readers still join online book clubs and share recommendations, which shows that people still value deep, sustained storytelling.',
+      },
+    ],
+  },
+  {
+    id: 'si-2',
     title: 'University Life & Study Habits',
     level: 'intermediate',
     topic: 'campus-life',
@@ -581,48 +794,99 @@ export const CURATED_SPEAKING_INTERVIEWS: SpeakingInterviewTask[] = [
     context: 'You are participating in an academic interview regarding university study environments and campus choices.',
     questions: [
       {
-        question: 'Do you prefer studying alone in a quiet space or collaborating with peers in a study group? Why?',
+        spokenIntro: "Hello, and thanks for taking the time to speak with me today. I'd like to ask you about how you approach your studies.",
+        question: 'First, do you prefer studying alone in a quiet space or collaborating with peers in a study group? Why?',
         prepTimeSeconds: 0,
         responseTimeSeconds: 45,
         suggestedPoints: [
           'State clear preference (solitary vs group study)',
-          'Provide specific reasons (concentration, diverse viewpoints, accountability)',
-          'Give a concrete personal example from your academic experience',
+          'Provide specific reasons and a concrete personal example',
         ],
-        sampleAnswer: 'Personally, I definitely prefer studying alone in a quiet space like the upper floors of the university library. When I study by myself, I can concentrate deeply on complex lecture concepts without external distractions and work through problem sets at my own pace. For example, during midterms last semester, reviewing my economics notes in complete silence allowed me to master difficult quantitative formulas much faster than trying to coordinate discussion times with a large study group.',
+        sampleAnswer: 'Personally, I definitely prefer studying alone in a quiet space like the upper floors of the university library. When I study by myself, I can concentrate deeply on complex lecture concepts without external distractions and work through problem sets at my own pace. For example, during midterms last semester, reviewing my economics notes in silence allowed me to master difficult formulas much faster.',
       },
       {
+        transitionCue: 'Thank you. Let me ask you about managing your schedule.',
         question: 'How do you prioritize your time when you have multiple academic deadlines approaching in the same week?',
         prepTimeSeconds: 0,
         responseTimeSeconds: 45,
         suggestedPoints: [
-          'Mention organizational strategies (digital calendars, priority matrices, breaking down tasks)',
-          'Discuss how you manage stress and maintain consistency',
+          'Mention organizational strategies (calendars, breaking down tasks)',
           'Explain the outcome of applying this strategy',
         ],
-        sampleAnswer: 'When facing multiple overlapping deadlines in the same week, I prioritize by creating a structured digital schedule and tackling assignments that carry the heaviest academic weight first. For example, last term I had a research paper and a biology midterm due on the same Friday. I broke the essay into daily writing milestones and studied for the exam in the evenings, which kept me consistent, preserved my energy, and eliminated last-minute stress.',
+        sampleAnswer: 'When facing multiple overlapping deadlines in the same week, I prioritize by creating a structured digital schedule and tackling assignments that carry the heaviest weight first. For example, last term I had a research paper and a midterm due on the same Friday. I broke the essay into daily milestones, which kept me consistent and eliminated last-minute stress.',
       },
       {
+        transitionCue: "That's helpful to know. Now let's look at a broader campus question.",
         question: 'Some universities are replacing traditional paper textbooks entirely with digital e-books. Do you think this is a beneficial policy?',
         prepTimeSeconds: 0,
         responseTimeSeconds: 45,
         suggestedPoints: [
-          'Evaluate pros (cost reduction, searchability, environmental impact) and cons (screen fatigue, distraction)',
-          'Take a balanced stance and offer a reasoned conclusion',
-          'Highlight impact on student equity',
+          'Evaluate pros (cost, searchability) and cons (screen fatigue)',
+          'Take a clear stance with reasoning',
         ],
-        sampleAnswer: 'In my view, transitioning to digital e-books is a very beneficial policy for university students. Digital textbooks significantly reduce semester textbook expenses and allow students to search for specific terms across hundreds of pages instantaneously. Furthermore, carrying one lightweight laptop is far more convenient than lugging several heavy physical books across campus every day. Although screen fatigue can occasionally occur, the financial savings and accessibility make digital textbooks a far better choice.',
+        sampleAnswer: 'In my view, transitioning to digital e-books is a very beneficial policy for university students. Digital textbooks significantly reduce semester expenses and allow students to search for specific terms instantaneously. Although screen fatigue can occasionally occur, the financial savings and portability make digital textbooks a far better choice.',
       },
       {
+        transitionCue: 'I appreciate your perspective. Here is my final question.',
         question: 'If you could introduce one new facility or service on your university campus to improve student well-being, what would it be and why?',
         prepTimeSeconds: 0,
         responseTimeSeconds: 45,
         suggestedPoints: [
-          'Propose a specific facility (wellness/meditation center, 24/7 maker space, peer tutoring hub)',
-          'Justify its necessity with current campus challenges',
-          'Detail the long-term benefits to the university community',
+          'Propose a specific facility or service',
+          'Justify its necessity and benefits with an example',
         ],
-        sampleAnswer: 'If I could introduce one new facility on campus to support student well-being, I would establish a dedicated 24-hour quiet wellness and relaxation lounge. University coursework often induces immense psychological stress, especially during final examinations, and currently students have very few quiet spaces specifically reserved for unwinding. Providing restorative rest spaces, guided meditation workshops, and complimentary herbal tea would give students a peaceful retreat between rigorous seminars, substantially enhancing mental well-being and academic productivity.',
+        sampleAnswer: 'If I could introduce one new facility on campus to support student well-being, I would establish a dedicated quiet relaxation lounge. University coursework often creates high stress during final exams, and students need low-stress spaces to recharge between lectures.',
+      },
+    ],
+  },
+  {
+    id: 'si-3',
+    title: 'Daily Commuting & City Transportation',
+    level: 'upper-intermediate',
+    topic: 'public-transportation',
+    interviewerName: 'Marcus Reid',
+    interviewerGender: 'male',
+    context: 'An interview about everyday commuting experiences and public transportation choices in modern cities.',
+    questions: [
+      {
+        spokenIntro: "Thank you for joining me today. I'd like to talk with you about how people get around in cities.",
+        question: 'To start, how do you usually travel to school or work, and what do you like or dislike about that commute?',
+        prepTimeSeconds: 0,
+        responseTimeSeconds: 45,
+        suggestedPoints: [
+          'Describe your usual mode of transport',
+          'Mention one clear advantage or frustration',
+        ],
+      },
+      {
+        transitionCue: 'I see. Thank you for explaining that.',
+        question: 'If you had to choose between a faster commute that is crowded and a slower commute that is quiet and comfortable, which would you prefer and why?',
+        prepTimeSeconds: 0,
+        responseTimeSeconds: 45,
+        suggestedPoints: [
+          'State your preference clearly',
+          'Explain how you use your commute time',
+        ],
+      },
+      {
+        transitionCue: "Got it. Now I'd like to ask about a wider transportation issue.",
+        question: 'Some cities are closing downtown streets to private cars to create pedestrian and bicycle zones. Do you think this is a good idea?',
+        prepTimeSeconds: 0,
+        responseTimeSeconds: 45,
+        suggestedPoints: [
+          'Consider safety, local shops, and accessibility',
+          'Give a clear opinion with an example',
+        ],
+      },
+      {
+        transitionCue: 'Thank you. One last question before we wrap up.',
+        question: 'What is one practical improvement that would encourage more drivers in your community to use buses or trains instead of private cars?',
+        prepTimeSeconds: 0,
+        responseTimeSeconds: 45,
+        suggestedPoints: [
+          'Propose one concrete improvement (frequency, reliability, fare integration)',
+          'Explain why it would change daily habits',
+        ],
       },
     ],
   },

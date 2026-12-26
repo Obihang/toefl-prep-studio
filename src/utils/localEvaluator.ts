@@ -32,6 +32,24 @@ export type CriteriaArrayWithLegacyProps = CriterionItem[] & {
   grammar: number;
 };
 
+export interface ListenRepeatSentenceDiagnostic {
+  sentenceIndex: number;
+  target: string;
+  spoken: string;
+  accuracyPercent: number;
+  score5: number;
+  descriptorLabel: string;
+  exactRepetition: boolean;
+  minorGrammarChanges: string[];
+  missingArticlesPrepositions: string[];
+  missingModifiers: string[];
+  substitutedContentWords: string[];
+  meaningPreservingSubstitutions: string[];
+  omissions: string[];
+  repeatedWords: string[];
+  pacingNote?: string;
+}
+
 export interface LocalEvaluationResult {
   bandScore6: number;
   overallBand: number;
@@ -81,6 +99,7 @@ export interface LocalEvaluationResult {
   offTopicDetected?: boolean;
   answeredQuestionsCount?: number;
   accuracyPercent?: number;
+  listenRepeatDiagnostics?: ListenRepeatSentenceDiagnostic[];
   isLocalEvaluation: true;
   modelUsed: string;
 }
@@ -1545,9 +1564,258 @@ export function detectGrammarAndMechanicsErrors(
   return errors.slice(0, 18);
 }
 
+const ARTICLES_AND_PREPOSITIONS = new Set([
+  'a', 'an', 'the',
+  'in', 'on', 'at', 'to', 'for', 'with', 'by', 'from', 'of',
+]);
+
+const COMMON_MODIFIERS = new Set([
+  'very', 'quite', 'rather', 'really', 'just', 'only', 'even', 'always', 'never',
+  'often', 'usually', 'sometimes', 'soon', 'already', 'still', 'new', 'old',
+  'good', 'bad', 'high', 'low', 'long', 'short', 'early', 'late', 'main',
+  'major', 'minor', 'full', 'free', 'open', 'closed', 'next', 'last', 'first',
+  'second', 'third', 'other', 'another', 'same', 'different', 'several', 'many',
+  'much', 'more', 'most', 'few', 'little', 'all', 'both', 'each', 'every',
+  'some', 'any', 'no', 'quiet', 'loud', 'large', 'small', 'important',
+  'available', 'required', 'optional', 'academic', 'local', 'public', 'private',
+  'special', 'general', 'recent', 'current', 'final', 'extra', 'additional',
+  'digital', 'annual', 'weekly', 'daily', 'monthly', 'front', 'back',
+]);
+
+const SYNONYM_PAIRS: Array<[string, string]> = [
+  ['must', 'have'],
+  ['begin', 'start'],
+  ['began', 'started'],
+  ['finish', 'complete'],
+  ['finished', 'completed'],
+  ['purchase', 'buy'],
+  ['purchased', 'bought'],
+  ['assist', 'help'],
+  ['assisted', 'helped'],
+  ['require', 'need'],
+  ['required', 'needed'],
+  ['many', 'several'],
+  ['big', 'large'],
+  ['small', 'little'],
+  ['fast', 'quick'],
+  ['every', 'each'],
+  ['also', 'too'],
+  ['may', 'might'],
+  ['can', 'could'],
+  ['will', 'shall'],
+  ['approximately', 'about'],
+  ['currently', 'now'],
+  ['prior', 'before'],
+  ['following', 'after'],
+  ['located', 'situated'],
+];
+
+const CONTRACTION_MAP: Record<string, string> = {
+  "it's": 'it is',
+  "don't": 'do not',
+  "doesn't": 'does not',
+  "didn't": 'did not',
+  "we're": 'we are',
+  "you're": 'you are',
+  "they're": 'they are',
+  "i'm": 'i am',
+  "isn't": 'is not',
+  "aren't": 'are not',
+  "wasn't": 'was not',
+  "weren't": 'were not',
+  "can't": 'cannot',
+  "won't": 'will not',
+  "wouldn't": 'would not',
+  "couldn't": 'could not',
+  "shouldn't": 'should not',
+  "haven't": 'have not',
+  "hasn't": 'has not',
+  "hadn't": 'had not',
+  "we've": 'we have',
+  "you've": 'you have',
+  "they've": 'they have',
+  "i've": 'i have',
+  "we'll": 'we will',
+  "you'll": 'you will',
+  "they'll": 'they will',
+  "i'll": 'i will',
+};
+
+function normalizeListenRepeatWord(raw: string): string {
+  return String(raw || '')
+    .replace(/\|/g, ' ')
+    .toLowerCase()
+    .replace(/[^a-z0-9']/g, '')
+    .replace(/^'+|'+$/g, '');
+}
+
+function normalizeListenRepeatTokens(text: string): string[] {
+  return String(text || '')
+    .replace(/\|/g, ' ')
+    .split(/\s+/)
+    .map(normalizeListenRepeatWord)
+    .filter(Boolean);
+}
+
+function isModifierWord(word: string): boolean {
+  if (COMMON_MODIFIERS.has(word)) return true;
+  if (word.length >= 5 && /(ly|ful|less|ous|ive|able|ible|ish)$/.test(word)) return true;
+  return false;
+}
+
+function isMinorGrammarPair(a: string, b: string): boolean {
+  if (!a || !b || a === b) return false;
+  const pairs = [
+    ['is', 'are'], ['was', 'were'], ['has', 'have'], ['do', 'does'],
+    ['a', 'an'], ['this', 'these'], ['that', 'those'],
+  ];
+  if (pairs.some(([x, y]) => (a === x && b === y) || (a === y && b === x))) return true;
+  const suffixes = ['s', 'es', 'ed', 'd', 'ing', 'er', 'est', 'ly'];
+  for (const s of suffixes) {
+    if (a + s === b || b + s === a) return true;
+  }
+  if (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4) && levenshteinDistance(a, b) <= 2) {
+    return true;
+  }
+  return false;
+}
+
+function isMeaningPreservingPair(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  for (const [x, y] of SYNONYM_PAIRS) {
+    if ((a === x && b === y) || (a === y && b === x)) return true;
+  }
+  if (CONTRACTION_MAP[a]?.split(' ').includes(b) || CONTRACTION_MAP[b]?.split(' ').includes(a)) {
+    return true;
+  }
+  return false;
+}
+
+function classifyListenRepeatDiff(
+  sentenceIndex: number,
+  target: string,
+  spoken: string,
+  wordStatuses: Array<{ word: string; status: 'matched' | 'missed' | 'extra' }>,
+  accuracyPercent: number,
+  score5: number,
+  descriptorLabel: string,
+  metrics?: { wpm?: number; pauseCount?: number; fillerCount?: number }
+): ListenRepeatSentenceDiagnostic {
+  const cleanTargetTokens = normalizeListenRepeatTokens(target);
+  const cleanSpokenTokens = normalizeListenRepeatTokens(spoken);
+
+  // Detect stuttered / duplicated consecutive words in spoken transcript
+  const repeatedWords: string[] = [];
+  for (let i = 1; i < cleanSpokenTokens.length; i++) {
+    if (cleanSpokenTokens[i] === cleanSpokenTokens[i - 1]) {
+      repeatedWords.push(cleanSpokenTokens[i]);
+    }
+  }
+
+  // Exact repetition ignores punctuation, capitalization, and '|' chunk separators
+  const exactRepetition =
+    cleanTargetTokens.length > 0 &&
+    cleanTargetTokens.length === cleanSpokenTokens.length &&
+    cleanTargetTokens.every((t, idx) => t === cleanSpokenTokens[idx]);
+
+  const minorGrammarChanges: string[] = [];
+  const missingArticlesPrepositions: string[] = [];
+  const missingModifiers: string[] = [];
+  const substitutedContentWords: string[] = [];
+  const meaningPreservingSubstitutions: string[] = [];
+  const omissions: string[] = [];
+
+  if (!exactRepetition) {
+    // Pair adjacent missed and extra tokens into substitutions; classify remaining missed tokens
+    const missedQueue: string[] = [];
+    const extraQueue: string[] = [];
+
+    const flushPairs = () => {
+      while (missedQueue.length > 0 && extraQueue.length > 0) {
+        const mWord = missedQueue.shift()!;
+        const eWord = extraQueue.shift()!;
+        const pairLabel = `${mWord} → ${eWord}`;
+        if (isMeaningPreservingPair(mWord, eWord)) {
+          meaningPreservingSubstitutions.push(pairLabel);
+        } else if (isMinorGrammarPair(mWord, eWord)) {
+          minorGrammarChanges.push(pairLabel);
+        } else if (ARTICLES_AND_PREPOSITIONS.has(mWord)) {
+          missingArticlesPrepositions.push(mWord);
+        } else {
+          substitutedContentWords.push(pairLabel);
+        }
+      }
+      while (missedQueue.length > 0) {
+        const mWord = missedQueue.shift()!;
+        if (ARTICLES_AND_PREPOSITIONS.has(mWord)) {
+          missingArticlesPrepositions.push(mWord);
+        } else if (isModifierWord(mWord)) {
+          missingModifiers.push(mWord);
+        } else {
+          omissions.push(mWord);
+        }
+      }
+      extraQueue.length = 0;
+    };
+
+    for (const ws of wordStatuses) {
+      const norm = normalizeListenRepeatWord(ws.word);
+      if (!norm) continue;
+      if (ws.status === 'matched') {
+        flushPairs();
+      } else if (ws.status === 'missed') {
+        missedQueue.push(norm);
+      } else if (ws.status === 'extra') {
+        if (!repeatedWords.includes(norm)) {
+          extraQueue.push(norm);
+        }
+      }
+    }
+    flushPairs();
+  }
+
+  let pacingNote: string | undefined;
+  const wpm = metrics?.wpm;
+  const pauseCount = metrics?.pauseCount;
+  const fillerCount = metrics?.fillerCount;
+  if (typeof wpm === 'number' && wpm > 0) {
+    if (wpm < 95) {
+      pacingNote = `Slow pacing (${wpm} WPM) — practice chunking phrases for smoother delivery.`;
+    } else if (wpm > 175) {
+      pacingNote = `Fast pacing (${wpm} WPM) — slow slightly for clearer articulation.`;
+    } else if ((pauseCount ?? 0) >= 2 || (fillerCount ?? 0) >= 2) {
+      pacingNote = `Hesitations detected (${pauseCount ?? 0} pauses, ${fillerCount ?? 0} fillers) — aim for continuous phrasing.`;
+    } else {
+      pacingNote = `Steady pacing (${wpm} WPM).`;
+    }
+  } else if ((pauseCount ?? 0) >= 2 || (fillerCount ?? 0) >= 2) {
+    pacingNote = `Hesitations detected (${pauseCount ?? 0} pauses, ${fillerCount ?? 0} fillers).`;
+  } else if (repeatedWords.length > 0) {
+    pacingNote = `Repeated word(s) detected (${repeatedWords.join(', ')}) — pause briefly before speaking to plan the full phrase.`;
+  }
+
+  return {
+    sentenceIndex,
+    target: target.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim(),
+    spoken: spoken.trim(),
+    accuracyPercent: exactRepetition ? 100 : accuracyPercent,
+    score5: exactRepetition ? 5 : score5,
+    descriptorLabel: exactRepetition ? 'Exact Repetition' : descriptorLabel,
+    exactRepetition,
+    minorGrammarChanges,
+    missingArticlesPrepositions,
+    missingModifiers,
+    substitutedContentWords,
+    meaningPreservingSubstitutions,
+    omissions,
+    repeatedWords,
+    pacingNote,
+  };
+}
+
 /**
- * Evaluates a Speaking Listen & Repeat task across all 7 sentences using strict
- * sequential word-order alignment (`calculateSentenceMatch`).
+ * Evaluates a Speaking Listen & Repeat task across all sentences using strict
+ * sequential word-order alignment (`calculateSentenceMatch`) and detailed diagnostic diffing.
  */
 function evaluateListenRepeatLocally(
   promptData: any,
@@ -1564,27 +1832,41 @@ function evaluateListenRepeatLocally(
 
   const targetCount = Math.max(7, rawTargets.length || 7);
 
-  // Extract spoken sentences in order (0..targetCount-1)
+  // Extract spoken sentences and optional per-sentence metrics in order (0..targetCount-1)
   const spokenList: string[] = [];
+  const itemMetricsList: Array<{ wpm?: number; pauseCount?: number; fillerCount?: number } | undefined> = [];
   if (Array.isArray(studentResponse)) {
     for (const item of studentResponse) {
-      if (typeof item === 'string') spokenList.push(item);
-      else if (item && typeof item === 'object') {
+      if (typeof item === 'string') {
+        spokenList.push(item);
+        itemMetricsList.push(undefined);
+      } else if (item && typeof item === 'object') {
         spokenList.push(
           String(item.userInput || item.studentResponse || item.transcript || item.response || item.text || '')
         );
+        itemMetricsList.push(item.metrics || { wpm: item.wpm, pauseCount: item.pauseCount, fillerCount: item.fillerCount });
       }
     }
   } else if (studentResponse && typeof studentResponse === 'object') {
     if (Array.isArray(studentResponse.sentences)) {
-      for (const s of studentResponse.sentences) spokenList.push(String(s || ''));
+      for (const s of studentResponse.sentences) {
+        spokenList.push(String(s || ''));
+        itemMetricsList.push(undefined);
+      }
     } else if (Array.isArray(studentResponse.responses)) {
-      for (const s of studentResponse.responses) spokenList.push(String(s || ''));
+      for (const s of studentResponse.responses) {
+        spokenList.push(String(s || ''));
+        itemMetricsList.push(undefined);
+      }
     } else if (Array.isArray(studentResponse.states)) {
-      for (const s of studentResponse.states) spokenList.push(String(s?.userInput || ''));
+      for (const s of studentResponse.states) {
+        spokenList.push(String(s?.userInput || ''));
+        itemMetricsList.push(s?.metrics || { wpm: s?.wpm, pauseCount: s?.pauseCount, fillerCount: s?.fillerCount });
+      }
     } else {
       for (let i = 0; i < targetCount; i++) {
         spokenList.push(String(studentResponse[i] ?? studentResponse[`s${i + 1}`] ?? ''));
+        itemMetricsList.push(undefined);
       }
     }
   } else if (typeof studentResponse === 'string') {
@@ -1597,19 +1879,37 @@ function evaluateListenRepeatLocally(
 
   const sentenceScores5: Array<number | undefined> = [];
   const sentenceAccuracies: Array<number | undefined> = [];
+  const listenRepeatDiagnostics: ListenRepeatSentenceDiagnostic[] = [];
   let answeredSentences = 0;
   const corrections: GrammarErrorItem[] = [];
 
   for (let i = 0; i < targetCount; i++) {
     const target = rawTargets[i] || '';
     const spoken = (spokenList[i] || '').trim();
+    const itemMetrics = itemMetricsList[i] || extra?.submissionData?.[i]?.metrics;
     if (!spoken) {
       sentenceScores5.push(undefined);
       sentenceAccuracies.push(undefined);
       if (target) {
+        listenRepeatDiagnostics.push({
+          sentenceIndex: i,
+          target: target.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim(),
+          spoken: '',
+          accuracyPercent: 0,
+          score5: 0,
+          descriptorLabel: 'No / Unrelated Response',
+          exactRepetition: false,
+          minorGrammarChanges: [],
+          missingArticlesPrepositions: [],
+          missingModifiers: [],
+          substitutedContentWords: [],
+          meaningPreservingSubstitutions: [],
+          omissions: normalizeListenRepeatTokens(target),
+          repeatedWords: [],
+        });
         corrections.push({
           original: `Sentence ${i + 1}: [No recording submitted] (Score: 0/5)`,
-          corrected: target,
+          corrected: target.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim(),
           explanation: 'Unrecorded sentences receive 0/5 on the official ETS Listen & Repeat rubric.',
           type: 'mechanics',
         });
@@ -1624,13 +1924,53 @@ function evaluateListenRepeatLocally(
     }
     const matchRes = calculateSentenceMatch(target, spoken);
     const rubricItem = scoreListenRepeatSentence(matchRes.percentage, matchRes.wordStatuses);
-    sentenceScores5.push(rubricItem.score5);
-    sentenceAccuracies.push(matchRes.percentage);
-    if (matchRes.percentage < 100) {
+    const diag = classifyListenRepeatDiff(
+      i,
+      target,
+      spoken,
+      matchRes.wordStatuses,
+      matchRes.percentage,
+      rubricItem.score5,
+      rubricItem.descriptorLabel,
+      itemMetrics
+    );
+    listenRepeatDiagnostics.push(diag);
+    sentenceScores5.push(diag.score5);
+    sentenceAccuracies.push(diag.accuracyPercent);
+
+    if (!diag.exactRepetition && diag.accuracyPercent < 100) {
+      const notes: string[] = [];
+      if (diag.missingArticlesPrepositions.length > 0) {
+        notes.push(`Missing articles/prepositions: ${diag.missingArticlesPrepositions.join(', ')}`);
+      }
+      if (diag.missingModifiers.length > 0) {
+        notes.push(`Missing modifiers: ${diag.missingModifiers.join(', ')}`);
+      }
+      if (diag.minorGrammarChanges.length > 0) {
+        notes.push(`Minor grammar changes: ${diag.minorGrammarChanges.join(', ')}`);
+      }
+      if (diag.substitutedContentWords.length > 0) {
+        notes.push(`Substituted content words: ${diag.substitutedContentWords.join(', ')}`);
+      }
+      if (diag.meaningPreservingSubstitutions.length > 0) {
+        notes.push(`Meaning-preserving substitutions: ${diag.meaningPreservingSubstitutions.join(', ')}`);
+      }
+      if (diag.omissions.length > 0) {
+        notes.push(`Omissions: ${diag.omissions.join(', ')}`);
+      }
+      if (diag.repeatedWords.length > 0) {
+        notes.push(`Repeated words: ${diag.repeatedWords.join(', ')}`);
+      }
+      if (diag.pacingNote) {
+        notes.push(diag.pacingNote);
+      }
       corrections.push({
-        original: `Sentence ${i + 1}: "${spoken}" (Accuracy: ${matchRes.percentage}% · ETS Score: ${rubricItem.score5}/5 — ${rubricItem.descriptorLabel})`,
-        corrected: target,
-        explanation: 'Ensure every target word is repeated in the exact sequential order without omissions or extra inserted words.',
+        original: `Sentence ${i + 1}: "${spoken}" (Accuracy: ${diag.accuracyPercent}% · ETS Score: ${diag.score5}/5 — ${diag.descriptorLabel})`,
+        corrected: diag.target,
+        explanation:
+          notes.length > 0
+            ? notes.join(' | ')
+            : 'Ensure every target word is repeated in the exact sequential order without omissions or extra inserted words.',
         type: 'grammar',
       });
     }
@@ -1738,23 +2078,34 @@ function evaluateListenRepeatLocally(
     grammarErrors: corrections.slice(0, 10),
     answeredQuestionsCount: answeredSentences,
     accuracyPercent: avgAccuracy,
+    listenRepeatDiagnostics,
     isLocalEvaluation: true,
     modelUsed: 'Local Rubric Engine (Zero-API)',
   };
 }
 
 /**
- * Parses the 4 responses (Q1..Q4) for Speaking Interview regardless of whether
+ * Parses the interview responses (Q1..QN, defaulting to 4) for Speaking Interview regardless of whether
  * studentResponse is passed as an array, an object, or a formatted string.
  */
 export function parseSpeakingInterviewResponses(
   studentResponse: any,
   extra?: any
 ): { slotResponses: string[]; answeredCount: number } {
-  const slots = ['', '', '', ''];
+  const questionCount = Math.max(
+    1,
+    Array.isArray(extra?.task?.questions) && extra.task.questions.length > 0
+      ? extra.task.questions.length
+      : Array.isArray(extra?.questions) && extra.questions.length > 0
+      ? extra.questions.length
+      : Array.isArray(studentResponse) && studentResponse.length > 0
+      ? studentResponse.length
+      : 4
+  );
+  const slots: string[] = new Array(questionCount).fill('');
 
   if (Array.isArray(studentResponse)) {
-    for (let i = 0; i < Math.min(4, studentResponse.length); i++) {
+    for (let i = 0; i < Math.min(questionCount, studentResponse.length); i++) {
       const item = studentResponse[i];
       slots[i] = String(
         typeof item === 'string'
@@ -1763,7 +2114,7 @@ export function parseSpeakingInterviewResponses(
       ).trim();
     }
   } else if (Array.isArray(extra?.submissionData)) {
-    for (let i = 0; i < Math.min(4, extra.submissionData.length); i++) {
+    for (let i = 0; i < Math.min(questionCount, extra.submissionData.length); i++) {
       const item = extra.submissionData[i];
       slots[i] = String(
         typeof item === 'string'
@@ -1774,7 +2125,7 @@ export function parseSpeakingInterviewResponses(
   } else if (studentResponse && typeof studentResponse === 'object') {
     const arr = studentResponse.responses || studentResponse.answers || studentResponse.submissionData;
     if (Array.isArray(arr)) {
-      for (let i = 0; i < Math.min(4, arr.length); i++) {
+      for (let i = 0; i < Math.min(questionCount, arr.length); i++) {
         const it = arr[i];
         slots[i] = String(typeof it === 'string' ? it : it?.studentResponse ?? it?.transcript ?? it?.response ?? it?.answer ?? '').trim();
       }
@@ -1782,7 +2133,7 @@ export function parseSpeakingInterviewResponses(
       const str = String(studentResponse.response || studentResponse.text || '').trim();
       return parseSpeakingInterviewResponses(str, extra);
     } else {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < questionCount; i++) {
         slots[i] = String(
           studentResponse[i] ??
             studentResponse[`Q${i + 1}`] ??
@@ -1794,13 +2145,13 @@ export function parseSpeakingInterviewResponses(
   } else if (typeof studentResponse === 'string') {
     const raw = studentResponse.trim();
     if (raw) {
-      const qMarkerRegex = /(?:^|\n)\s*(?:Q(?:uestion)?\s*([1-4]))\s*[:.)-]\s*([\s\S]*?)(?=(?:\n\s*Q(?:uestion)?\s*[1-4]\s*[:.)-])|$)/gi;
+      const qMarkerRegex = /(?:^|\n)\s*(?:Q(?:uestion)?\s*([1-9]\d*))\s*[:.)-]\s*([\s\S]*?)(?=(?:\n\s*Q(?:uestion)?\s*[1-9]\d*\s*[:.)-])|$)/gi;
       let match: RegExpExecArray | null;
       let foundMarkers = false;
       while ((match = qMarkerRegex.exec(raw)) !== null) {
         foundMarkers = true;
         const idx = parseInt(match[1], 10) - 1;
-        if (idx >= 0 && idx < 4) {
+        if (idx >= 0 && idx < questionCount) {
           slots[idx] = match[2].trim();
         }
       }
@@ -1811,7 +2162,7 @@ export function parseSpeakingInterviewResponses(
           .map((p) => p.trim())
           .filter(Boolean);
         if (paragraphs.length >= 2) {
-          for (let i = 0; i < Math.min(4, paragraphs.length); i++) {
+          for (let i = 0; i < Math.min(questionCount, paragraphs.length); i++) {
             slots[i] = paragraphs[i];
           }
         } else {
@@ -1910,7 +2261,11 @@ export function evaluateLocally(
   }
 
   if (canonicalType === 'speaking-interview') {
-    cleanText = parseSpeakingInterviewResponses(studentResponse, extra).slotResponses.join(' ').trim();
+    const interviewExtra = {
+      ...extra,
+      questions: extra?.task?.questions || promptData?.questions,
+    };
+    cleanText = parseSpeakingInterviewResponses(studentResponse, interviewExtra).slotResponses.join(' ').trim();
   }
   const bodyOnlyText =
     canonicalType === 'write-email'
@@ -1963,8 +2318,15 @@ export function evaluateLocally(
   let vocabScore = 60;
   let gramScore = 65;
 
-  let answeredQuestionsCount = 4;
+  let answeredQuestionsCount = Array.isArray(extra?.task?.questions) && extra.task.questions.length > 0
+    ? extra.task.questions.length
+    : Array.isArray(promptData?.questions) && promptData.questions.length > 0
+    ? promptData.questions.length
+    : 4;
+  let interviewQuestionCount = answeredQuestionsCount;
   let interviewCompletenessCap = 6.0;
+  let hasMeasuredAudioMetrics = false;
+  let interviewExampleCount = 0;
 
   if (canonicalType === 'write-email') {
     if (wordCount >= 85) devScore = 92;
@@ -2013,31 +2375,68 @@ export function evaluateLocally(
       cohScore += 5;
     }
   } else if (canonicalType === 'speaking-interview') {
-    const parsedInterview = parseSpeakingInterviewResponses(studentResponse, extra);
+    const interviewExtra = {
+      ...extra,
+      questions: extra?.task?.questions || promptData?.questions,
+    };
+    const parsedInterview = parseSpeakingInterviewResponses(studentResponse, interviewExtra);
+    interviewQuestionCount = parsedInterview.slotResponses.length || 4;
     answeredQuestionsCount = parsedInterview.answeredCount;
 
+    const rawQuestions: any[] = Array.isArray(extra?.task?.questions) && extra.task.questions.length > 0
+      ? extra.task.questions
+      : Array.isArray(promptData?.questions)
+      ? promptData.questions
+      : [];
+
+    const exampleRegex = /\b(for example|for instance|such as|specifically|in my experience|last semester|last year|one time|when i)\b/i;
     const slotScores6: number[] = [];
-    for (let i = 0; i < 4; i++) {
-      const resp = parsedInterview.slotResponses[i];
+
+    for (let i = 0; i < interviewQuestionCount; i++) {
+      const resp = parsedInterview.slotResponses[i] || '';
       const respWords = tokenizeWords(resp);
       if (respWords.length === 0) {
         slotScores6.push(0);
         continue;
       }
+      // Elaboration baseline
       let slotBand = 3.5;
-      if (respWords.length >= 55) slotBand = 5.5;
-      else if (respWords.length >= 40) slotBand = 5.0;
-      else if (respWords.length >= 28) slotBand = 4.5;
+      if (respWords.length >= 55) slotBand = 5.2;
+      else if (respWords.length >= 40) slotBand = 4.8;
+      else if (respWords.length >= 28) slotBand = 4.3;
       else if (respWords.length >= 18) slotBand = 3.5;
       else if (respWords.length >= 10) slotBand = 2.5;
       else slotBand = 1.5;
 
+      // Relevance check against specific question keywords if available
+      const qObj = rawQuestions[i];
+      const qText = String(typeof qObj === 'string' ? qObj : qObj?.question || qObj?.prompt || '');
+      if (qText) {
+        const qKeywords = tokenizeWords(qText).filter((w) => w.length >= 4 && !STOP_WORDS.has(w));
+        if (qKeywords.length > 0) {
+          const respSet = new Set(respWords);
+          const overlap = qKeywords.filter((kw) => respSet.has(kw) || respWords.some((rw) => rw.slice(0, 4) === kw.slice(0, 4))).length;
+          if (overlap === 0 && respWords.length >= 12) {
+            slotBand = Math.max(1.5, slotBand - 1.0);
+          } else if (overlap >= 2) {
+            slotBand = Math.min(6.0, slotBand + 0.3);
+          }
+        }
+      }
+
       const respLower = resp.toLowerCase();
+      // Organization & examples
       const hasTrans = ACADEMIC_TRANSITIONS.some((t) => respLower.includes(t));
       const hasComplex = COMPLEX_CLAUSE_MARKERS.some((c) => new RegExp(`\\b${c}\\b`, 'i').test(respLower));
-      if (hasTrans && hasComplex && respWords.length >= 45) {
-        slotBand = Math.min(6.0, slotBand + 0.5);
+      const hasExample = exampleRegex.test(respLower);
+      if (hasExample) {
+        interviewExampleCount++;
+        slotBand = Math.min(6.0, slotBand + 0.3);
       }
+      if (hasTrans && hasComplex && respWords.length >= 45) {
+        slotBand = Math.min(6.0, slotBand + 0.4);
+      }
+
       const slotErrors = detectGrammarAndMechanicsErrors(resp, promptData, gradingContext);
       if (slotErrors.length >= 2) {
         slotBand = Math.max(1.5, slotBand - 0.5 * Math.min(3, slotErrors.length));
@@ -2045,16 +2444,21 @@ export function evaluateLocally(
       slotScores6.push(slotBand);
     }
 
-    const avgSlotBand = slotScores6.reduce((a, b) => a + b, 0) / 4;
+    const avgSlotBand = slotScores6.reduce((a, b) => a + b, 0) / interviewQuestionCount;
     interviewCompletenessCap = Math.max(
       1.0,
-      Math.round(Math.min(avgSlotBand, 6.0 * (answeredQuestionsCount / 4)) * 2) / 2
+      Math.round(Math.min(avgSlotBand, 6.0 * (answeredQuestionsCount / interviewQuestionCount)) * 2) / 2
     );
 
     devScore = Math.round((interviewCompletenessCap / 6.0) * 95);
-    if (extra?.wpm) {
+    // Only factor measured fluency/delivery when actual audio metrics are provided
+    if (typeof extra?.wpm === 'number' && extra.wpm > 0) {
+      hasMeasuredAudioMetrics = true;
       if (extra.wpm >= 110 && extra.wpm <= 165) devScore += 4;
       else if (extra.wpm < 80) devScore -= 8;
+    }
+    if (typeof extra?.pauseCount === 'number' || typeof extra?.fillerCount === 'number') {
+      hasMeasuredAudioMetrics = true;
     }
   }
 
@@ -2130,7 +2534,7 @@ export function evaluateLocally(
   const speaking = canonicalType === 'speaking-interview';
 
   if (canonicalType === 'speaking-interview') {
-    scaledScore = Math.min(scaledScore, Math.round(interviewCompletenessCap * 5), Math.round(30 * answeredQuestionsCount / 4));
+    scaledScore = Math.min(scaledScore, Math.round(interviewCompletenessCap * 5), Math.round(30 * answeredQuestionsCount / interviewQuestionCount));
   }
 
   if (offTopicDetected) {
@@ -2173,9 +2577,14 @@ export function evaluateLocally(
     improvements.push('Your response appears off-topic and does not address the specific prompt requirements.');
   }
 
-  if (canonicalType === 'speaking-interview' && answeredQuestionsCount < 4) {
+  if (canonicalType === 'speaking-interview' && answeredQuestionsCount < interviewQuestionCount) {
     improvements.push(
-      `You only answered ${answeredQuestionsCount} of the 4 interview questions. Complete all 4 questions to achieve a full TOEFL Speaking band score.`
+      `You only answered ${answeredQuestionsCount} of the ${interviewQuestionCount} interview questions. Complete all ${interviewQuestionCount} questions to achieve a full TOEFL Speaking band score.`
+    );
+  }
+  if (canonicalType === 'speaking-interview' && answeredQuestionsCount > 0 && interviewExampleCount === 0) {
+    improvements.push(
+      'Support your opinions with concrete personal examples or specific details (e.g., "For example, last semester...").'
     );
   }
 
@@ -2249,8 +2658,8 @@ export function evaluateLocally(
     ? `Score capped at Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}) because over 45% of the response was copied verbatim from the prompt. Paraphrase ideas in your own academic language.`
     : offTopicDetected
     ? `Score capped at Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}) because the response does not address the specific topic and requirements of the prompt.`
-    : canonicalType === 'speaking-interview' && answeredQuestionsCount < 4
-    ? `Transcript practice estimate: Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}). Note: Only ${answeredQuestionsCount} of 4 interview questions were answered, capping the overall band score proportionally (${answeredQuestionsCount}/4).`
+    : canonicalType === 'speaking-interview' && answeredQuestionsCount < interviewQuestionCount
+    ? `Transcript practice estimate: Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}). Note: Only ${answeredQuestionsCount} of ${interviewQuestionCount} interview questions were answered, capping the overall band score proportionally (${answeredQuestionsCount}/${interviewQuestionCount}).`
     : `Local practice estimate: Band ${bandScore6.toFixed(1)}/6.0 (${performanceLevel}, Task Rubric ${rawRubricScore}/5.0, Scaled ${scaledScore}/30). Your response (${wordCount} words, ${sentenceCount} sentences) ${
         hardErrors.length > 0
           ? `contains ${hardErrors.length} spelling/grammar/mechanics issue(s) and ${wordingItems.length} register upgrade opportunity(ies)`
@@ -2398,9 +2807,12 @@ export function evaluateLocally(
       ? promptData.questions
       : [];
 
-    const parsedInterview = parseSpeakingInterviewResponses(studentResponse, extra);
+    const parsedInterview = parseSpeakingInterviewResponses(studentResponse, {
+      ...extra,
+      questions: rawQuestions,
+    });
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < interviewQuestionCount; i++) {
       const qFromTask = extra?.task?.questions?.[i];
       const qFromPrompt = Array.isArray(promptData?.questions) ? promptData.questions[i] : undefined;
       const qObj = qFromTask || qFromPrompt;
@@ -2462,30 +2874,42 @@ export function evaluateLocally(
 
   const criteriaItems: CriterionItem[] = [
     {
-      name: canonicalType === 'speaking-interview' ? 'Task Fulfillment & Topic Development' : 'Task Fulfillment & Elaboration',
+      name: canonicalType === 'speaking-interview' ? 'Relevance, Elaboration & Examples' : 'Task Fulfillment & Elaboration',
       score: devScore5,
       maxScore: 5.0,
       displayScore: `${devScore5.toFixed(1)} / 5.0`,
       feedback:
-        canonicalType === 'write-email' && relevance.totalBullets > 0
+        canonicalType === 'speaking-interview'
+          ? `Answered ${answeredQuestionsCount}/${interviewQuestionCount} questions (${wordCount} words, ${interviewExampleCount} concrete example(s) detected).`
+          : canonicalType === 'write-email' && relevance.totalBullets > 0
           ? `Keyword matches for ${relevance.bulletsCovered} of ${relevance.totalBullets} required objectives (${wordCount} words; target 85–130 words).`
           : `Developed response with ${wordCount} words across ${sentenceCount} sentence(s).`,
       comment:
-        canonicalType === 'write-email' && relevance.totalBullets > 0
+        canonicalType === 'speaking-interview'
+          ? `Answered ${answeredQuestionsCount}/${interviewQuestionCount} questions (${wordCount} words, ${interviewExampleCount} concrete example(s) detected).`
+          : canonicalType === 'write-email' && relevance.totalBullets > 0
           ? `Keyword matches for ${relevance.bulletsCovered} of ${relevance.totalBullets} required objectives (${wordCount} words; target 85–130 words).`
           : `Developed response with ${wordCount} words across ${sentenceCount} sentence(s).`,
     },
     {
-      name: canonicalType === 'speaking-interview' ? 'Delivery & Discourse Coherence' : 'Organization & Coherence',
+      name: canonicalType === 'speaking-interview' ? 'Organization & Measured Fluency' : 'Organization & Coherence',
       score: cohScore5,
       maxScore: 5.0,
       displayScore: `${cohScore5.toFixed(1)} / 5.0`,
       feedback:
-        transitionsUsed.length > 0
+        canonicalType === 'speaking-interview'
+          ? hasMeasuredAudioMetrics
+            ? `Used ${transitionsUsed.length} transition(s); measured delivery: ${extra?.wpm ? `${extra.wpm} WPM` : 'WPM n/a'}, ${extra?.pauseCount ?? 0} pause(s), ${extra?.fillerCount ?? 0} filler(s). Pronunciation unassessed.`
+            : `Used ${transitionsUsed.length} transition(s). Transcript-only evaluation; pronunciation and acoustic delivery unassessed.`
+          : transitionsUsed.length > 0
           ? `Used ${transitionsUsed.length} academic transition(s) (${transitionsUsed.slice(0, 3).join(', ')}) across ${paragraphCount} paragraph(s).`
           : `Organized into ${paragraphCount} paragraph(s); add explicit discourse markers ("furthermore", "consequently") to strengthen flow.`,
       comment:
-        transitionsUsed.length > 0
+        canonicalType === 'speaking-interview'
+          ? hasMeasuredAudioMetrics
+            ? `Used ${transitionsUsed.length} transition(s); measured delivery: ${extra?.wpm ? `${extra.wpm} WPM` : 'WPM n/a'}, ${extra?.pauseCount ?? 0} pause(s), ${extra?.fillerCount ?? 0} filler(s). Pronunciation unassessed.`
+            : `Used ${transitionsUsed.length} transition(s). Transcript-only evaluation; pronunciation and acoustic delivery unassessed.`
+          : transitionsUsed.length > 0
           ? `Used ${transitionsUsed.length} academic transition(s) (${transitionsUsed.slice(0, 3).join(', ')}) across ${paragraphCount} paragraph(s).`
           : `Organized into ${paragraphCount} paragraph(s); add explicit discourse markers ("furthermore", "consequently") to strengthen flow.`,
     },

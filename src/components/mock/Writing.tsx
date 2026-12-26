@@ -48,11 +48,23 @@ export function Writing({
   const update = (tiles: number[]) => setAnswers(answers.map((old, i) => (i === index ? tiles : old)));
   function finish() {
     if (task === 0) {
-      const points = items.filter((row, i) =>
-        row.targetChunks.every(
-          (target, j) => target.toLowerCase().trim() === row.tiles[answers[i][j]]?.toLowerCase().trim(),
-        ),
-      ).length;
+      const points = items.filter((row, i) => {
+        const placedWords = answers[i]
+          .map((tileIdx) => row.tiles[tileIdx]?.toLowerCase().trim() || '')
+          .filter(Boolean);
+        const matchesPrimary = row.targetChunks.every(
+          (target, j) => target.toLowerCase().trim() === placedWords[j],
+        );
+        if (matchesPrimary) return true;
+        const altTargets = (row as typeof row & { alternativeTargets?: string[] }).alternativeTargets;
+        if (Array.isArray(altTargets) && altTargets.length > 0) {
+          const placedJoined = placedWords.join(' ').replace(/[.,!?]+$/g, '');
+          return altTargets.some(
+            (alt) => alt.toLowerCase().trim().replace(/[.,!?]+$/g, '') === placedJoined,
+          );
+        }
+        return false;
+      }).length;
       submit({ points, possible: items.length });
     } else {
       const prompt = task === 1 ? email : discussion;
@@ -119,6 +131,9 @@ export function Writing({
                     <li key={i}>{goal}</li>
                   ))}
                 </ul>
+                <p className="text-xs text-slate-600">
+                  Target length: ~80–120 words. Address all three objectives clearly.
+                </p>
               </div>
             ) : (
               <div className="space-y-4">

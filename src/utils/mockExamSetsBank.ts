@@ -934,14 +934,28 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           speakerName: 'Museum Docent',
           speakerGender: 'female',
           sentences: [
-            'Welcome to the University Museum of Natural History.',
             'Audio guide headsets are available at the information desk near the main rotunda.',
+            'Step quietly into the central hall before your tour begins.',
             'Our paleontology gallery on the second floor features a complete dinosaur skeleton.',
             'Flash photography is strictly prohibited inside the ancient textiles exhibition hall.',
             'Interactive touchscreens beside each display case explain how the fossils were excavated.',
             'Students enrolled in introductory geology courses may sketch specimens during weekday mornings.',
             'Please return your digital headset to the collection bin before exiting through the gift shop.',
           ],
+          sceneMetadata: {
+            sceneId: 'museum-gallery',
+            theme: 'Museums & Tourism',
+            title: 'Natural History Museum Gallery',
+            sentenceHighlights: [
+              { zoneId: 'info-desk', action: 'glow' },
+              { zoneId: 'audio-guide', action: 'pulse' },
+              { zoneId: 'sculpture-pedestal', action: 'glow' },
+              { zoneId: 'wall-painting', action: 'pulse' },
+              { zoneId: 'gallery-map', action: 'glow' },
+              { zoneId: 'gift-shop', action: 'pulse' },
+              { zoneId: 'exit-stairs', action: 'glow' },
+            ],
+          },
         },
         speakingInterview: {
           id: 'mock1_si',
@@ -954,6 +968,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           questions: [
             {
               id: 'mock1_si_q1',
+              spokenIntro: "Thank you for joining me today. I'd like to ask you about practical work experience during university.",
               question: 'To begin, have you ever participated in an internship, part-time job, or volunteer project related to your academic interests, and what did you learn from it?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -964,6 +979,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
             },
             {
               id: 'mock1_si_q2',
+              transitionCue: 'I see. Thank you for sharing that.',
               question: 'Some universities are proposing to make a one-semester off-campus internship mandatory for every undergraduate student before graduation. What advantages or challenges might this create for students?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -974,6 +990,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
             },
             {
               id: 'mock1_si_q3',
+              transitionCue: "Interesting. Now I'd like to hear your view on compensation.",
               question: 'Should universities require external employers to pay students for academic credit internships, or are unpaid internships acceptable if they offer valuable mentorship?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -984,6 +1001,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
             },
             {
               id: 'mock1_si_q4',
+              transitionCue: 'Thank you. I have one final question for you.',
               question: 'Looking ahead, how can universities better bridge the gap between theoretical classroom lectures and the rapidly changing skills required in modern workplaces?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -1850,14 +1868,28 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           speakerName: 'Observatory Guide',
           speakerGender: 'male',
           sentences: [
-            'Welcome to Friday Public Observing Night at the campus astronomy dome.',
-            'Please dim your smartphone screens before climbing the spiral staircase.',
+            'Check in at the front desk before climbing the spiral staircase.',
+            'Please dim your smartphone screens before entering the dark observation deck.',
             'Even a brief flash of white light can ruin your night vision for twenty minutes.',
             'Tonight our main reflector telescope is pointed directly at the rings of Saturn.',
             'Graduate astronomy students are stationed by each eyepiece to answer your questions.',
             'If high altitude clouds roll in after nine o’clock, we will move into the planetarium theater.',
             'Complimentary star charts for the autumn sky are stacked on the table by the exit.',
           ],
+          sceneMetadata: {
+            sceneId: 'lab-equipment',
+            theme: 'Equipment Demonstrations',
+            title: 'Observatory Equipment Deck',
+            sentenceHighlights: [
+              { zoneId: 'eyewash-station', action: 'glow' },
+              { zoneId: 'fume-hood', action: 'pulse' },
+              { zoneId: 'microscope-bench', action: 'glow' },
+              { zoneId: 'centrifuge', action: 'pulse' },
+              { zoneId: 'refrigerator', action: 'glow' },
+              { zoneId: 'glassware-shelf', action: 'pulse' },
+              { zoneId: 'biohazard-bin', action: 'glow' },
+            ],
+          },
         },
         speakingInterview: {
           id: 'mock2_si',
@@ -1870,6 +1902,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           questions: [
             {
               id: 'mock2_si_q1',
+              spokenIntro: "Thank you for speaking with me today. I'd like to ask you about university course requirements.",
               question: 'To start, what is a course or subject you have studied outside your main area of interest that surprised you or taught you something valuable?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -1880,6 +1913,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
             },
             {
               id: 'mock2_si_q2',
+              transitionCue: 'Thank you. Let me ask you about general education policies.',
               question: 'Some students feel that university general education requirements waste time and tuition money, and that students should only take classes directly related to their major. Do you agree or disagree?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -1890,6 +1924,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
             },
             {
               id: 'mock2_si_q3',
+              transitionCue: "I see. Now I'd like your perspective on interdisciplinary balance.",
               question: 'Should engineering and computer science majors be required to take courses in ethics and humanities, and should humanities majors be required to take data science or statistics?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -1900,6 +1935,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
             },
             {
               id: 'mock2_si_q4',
+              transitionCue: 'Thank you. I have one final question.',
               question: 'If you could redesign how universities teach general education requirements so students feel more engaged, what changes would you recommend?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -2766,14 +2802,28 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           speakerName: 'Conservatory Curator',
           speakerGender: 'female',
           sentences: [
-            'Welcome to the University Tropical Conservatory and Teaching Herbarium.',
-            'Please step onto the sanitizing foot-mat before entering the orchid pavilion.',
+            'Step onto the sanitizing foot-mat before entering the orchid pavilion.',
+            'Sign the visitor logbook at the reception desk on your right.',
             'Our misting nozzles activate automatically every twenty minutes to maintain eighty percent humidity.',
             'Do not touch the carnivorous pitcher plants hanging along the central cedar walkway.',
             'Pressed botanical specimens in the upstairs herbarium date back to the eighteen-nineties.',
             'Students sketching leaf venation patterns may borrow clipboards from the reception counter.',
             'Guided tours of the medicinal plant collection depart from the fountain at two o’clock.',
           ],
+          sceneMetadata: {
+            sceneId: 'community-center',
+            theme: 'Community Activities',
+            title: 'Botanical Conservatory & Garden',
+            sentenceHighlights: [
+              { zoneId: 'sign-in-table', action: 'glow' },
+              { zoneId: 'bulletin-board', action: 'pulse' },
+              { zoneId: 'garden-patio', action: 'glow' },
+              { zoneId: 'main-hall', action: 'pulse' },
+              { zoneId: 'craft-workshop', action: 'glow' },
+              { zoneId: 'refreshment-bar', action: 'pulse' },
+              { zoneId: 'donation-box', action: 'glow' },
+            ],
+          },
         },
         speakingInterview: {
           id: 'mock3_si',
@@ -2786,6 +2836,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
           questions: [
             {
               id: 'mock3_si_q1',
+              spokenIntro: "Thanks for joining me today. I'd like to ask you about urban transportation.",
               question: 'To begin, how do you usually commute to school or work, and what do you find most convenient or frustrating about transportation in your city?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -2796,6 +2847,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
             },
             {
               id: 'mock3_si_q2',
+              transitionCue: 'Thank you. Let me ask you about future city priorities.',
               question: 'Some technology companies claim that self-driving autonomous cars will soon solve traffic congestion, while urban planners argue cities should invest in subways, buses, and bike lanes instead. Which priority do you think is wiser?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -2806,6 +2858,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
             },
             {
               id: 'mock3_si_q3',
+              transitionCue: "Interesting. Now I'd like your opinion on transit funding.",
               question: 'Some cities have experimented with making all public buses and subways completely fare-free for residents. Do you think fare-free public transit is a good policy, or should riders continue to pay fares to fund service frequency?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,
@@ -2816,6 +2869,7 @@ export const CURATED_MOCK_EXAM_SETS: MockExamSet[] = [
             },
             {
               id: 'mock3_si_q4',
+              transitionCue: 'Thank you. I have one final question for you.',
               question: 'Looking twenty years into the future, how do you think university campuses and city centers should be redesigned to balance pedestrian safety, green space, and efficient transportation?',
               prepTimeSeconds: 0,
               responseTimeSeconds: 45,

@@ -71,15 +71,19 @@ const SPEAKER_PAIRS = [
 
 export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplete, coachMode = false }) => {
   const { submitTime } = useAttemptTiming();
-  const normalizedItems = useMemo<NormalizedBuildSentenceItem[]>(() => {
+  const normalizedItems = useMemo<Array<NormalizedBuildSentenceItem & { alternativeTargets?: string[] }>>(() => {
     const rawItems = Array.isArray(task?.items)
       ? task.items
       : Array.isArray((task as any)?.questions)
       ? (task as any).questions
       : [];
-    return rawItems.map((item: any, idx: number) =>
-      normalizeBuildSentenceItem(item, idx, task?.topic, task?.title)
-    );
+    return rawItems.map((item: any, idx: number) => {
+      const normalized = normalizeBuildSentenceItem(item, idx, task?.topic, task?.title);
+      const alts = Array.isArray(item?.alternativeTargets)
+        ? item.alternativeTargets.filter((a: unknown): a is string => typeof a === 'string' && a.trim().length > 0)
+        : undefined;
+      return alts && alts.length > 0 ? { ...normalized, alternativeTargets: alts } : normalized;
+    });
   }, [task]);
 
   const buildInitialStates = (items: NormalizedBuildSentenceItem[]): ItemState[] =>
@@ -242,14 +246,24 @@ export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplet
     const item = normalizedItems[itemIdx];
     if (!cur || !item) return;
 
-    const slotResults = item.targetChunks.map((targetChunk, sIdx) => {
+    const userFullSentence = reconstructUserSentence(item, cur);
+    const primarySlotResults = item.targetChunks.map((targetChunk, sIdx) => {
       const bIdx = cur.slots[sIdx];
       const userChunk = bIdx !== null ? cur.bankWords[bIdx] || '' : '';
       return normalizeChunkForCompare(userChunk) === normalizeChunkForCompare(targetChunk);
     });
 
-    const isMatch = slotResults.every(Boolean);
-    const userFullSentence = reconstructUserSentence(item, cur);
+    const matchesPrimary = primarySlotResults.every(Boolean);
+    const matchesAlternative =
+      !matchesPrimary &&
+      Array.isArray(item.alternativeTargets) &&
+      item.alternativeTargets.some(
+        (alt) => normalizeChunkForCompare(alt) === normalizeChunkForCompare(userFullSentence)
+      );
+    const isMatch = matchesPrimary || matchesAlternative;
+    const slotResults = matchesAlternative
+      ? item.targetChunks.map(() => true)
+      : primarySlotResults;
 
     if (!isMatch) {
       saveMistake(

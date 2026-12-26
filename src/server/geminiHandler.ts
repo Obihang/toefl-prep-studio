@@ -1175,9 +1175,13 @@ COACH & MARATHON SPECIFICATIONS:
 Return JSON with title, speakerName, speakerGender ("male" or "female") and sentences (12 chunked strings).`;
         }
         return `Create an original TOEFL Listen and Repeat practice set for ${levelDesc}. Topic: ${top}.
-One speaker addresses the listener in one realistic situation. Write exactly seven distinct spoken sentences in a coherent sequence. Each is heard once and repeated verbatim. Start with a short, clear sentence of at least five words. Gradually increase memory load with details, modifiers and clauses, keeping each sentence natural to say in one breath. No fixed word counts, numbered labels, chunk marks or stage directions.
-Open with ${pick(['a location','an immediate instruction','a schedule update','a practical observation','a short introduction'])}. Finish with ${pick(['a deadline','a conditional instruction','a reason for a rule','a reminder about a location','a practical consequence'])}. Avoid stock greetings and offers of help.
-Return JSON with title (specific to the event), speakerName (name and role), speakerGender ("male" or "female") and sentences (array of seven strings).`;
+One speaker addresses the listener in one realistic situation (e.g., operating an appliance, kitchen prep, transit station, museum tour, sports check-in, customer service, library, community center, campus services, music studio, workplace safety, lab equipment, self-service kiosk). Write exactly seven distinct spoken sentences in a coherent sequence. Each is heard once and repeated verbatim. Start with a short, clear sentence (6-8 words). Gradually increase memory load with details, modifiers and clauses (9-12w in middle, 13-18w by sentence 7), keeping each sentence natural to say in one breath. No fixed word counts, numbered labels, chunk marks or stage directions.
+Open with ${pick(['a location','an immediate instruction','a schedule update','a practical observation','a short introduction'])}. Finish with ${pick(['a deadline','a conditional instruction','a reason for a rule','a reminder about a location','a practical consequence'])}. NEVER begin with "Welcome to" or stock greetings.
+ALSO create a custom synchronized SVG scene in "sceneMetadata":
+- Set "sceneId": "custom", "theme": "${top}", "title": "Short scene title"
+- Include "customSvg": {"viewBox": "0 0 400 250", "background": "#f8fafc", "elements": [...]} using ONLY safe SVG primitives ("rect", "circle", "ellipse", "line", "polygon", "path", "g") with distinct "zoneId" attributes for the 7 objects/areas described in the 7 sentences (NEVER include <text> or <script> tags, so no words leak on screen).
+- Include "sentenceHighlights": array of 7 objects [{"zoneId": "...", "action": "glow"|"pulse", "focusBox": {"x": 0..380, "y": 0..230, "w": 20..160, "h": 20..140}}] matching each sentence in order.
+Return JSON with title (specific to the event), speakerName (name and role), speakerGender ("male" or "female"), sentences (array of seven strings), and sceneMetadata.`;
       case 'speaking-interview':
       case 'speaking_interview':
         if (isCoachMode) {
@@ -1192,8 +1196,11 @@ COACH & MARATHON SPECIFICATIONS:
 Return JSON format: {"title": "Marathon Interview Simulation", "context": "Brief interviewer introduction", "interviewerName": "Prof. Lee (Male)", "interviewerGender": "male", "questions": [{"question": "Q1...", "prepTimeSeconds": 15, "responseTimeSeconds": 90, "suggestedPoints": ["Point 1", "Point 2"], "sampleAnswer": "70-85 word first-person response with a specific personal example...", "speakingFormula": ["Step 1...", "Step 2...", "Step 3..."], "topicVocabulary": ["phrase 1", "phrase 2", "phrase 3"], "sentenceStarters": ["From my perspective, ...", "For instance, ..."]}]}`;
         }
         return `Create an original TOEFL Take an Interview practice set for ${levelDesc}. Topic: ${top}.
-Introduce one accessible interview topic briefly. Ask exactly four distinct, related questions, starting with personal experience or preferences and moving toward reasoning and broader opinions. Explore ${pick(['a trade-off','a change over time','different perspectives','a possible improvement','an unexpected effect'])}. Do not assume particular answers or specialist knowledge. Avoid formulaic policy questions.
-Return JSON with a topic-specific title, context, interviewerName, interviewerGender ("male" or "female"), and questions. Each question object needs question (spoken text), prepTimeSeconds (0), responseTimeSeconds (45), suggestedPoints (array of strings) and sampleAnswer (natural first-person response with a concrete example that fits 45 seconds).`;
+Introduce one accessible, everyday or campus interview topic (avoid making every interview about science or academic research). Ask exactly four distinct, connected questions progressing from personal experience (Q1) -> personal preference with "Why?" (Q2) -> broader opinion (Q3) -> argument/justification with explicit request for examples or reasons (Q4). Explore ${pick(['a trade-off','a change over time','different perspectives','a possible improvement','an unexpected effect'])}. Do not assume particular answers or specialist knowledge.
+Include prerecorded conversational framing that NEVER falsely claims to understand what the test-taker just said:
+- Q1: include "spokenIntro" (warm greeting + topic introduction, e.g., "Thank you for joining me today. I'd like to ask you about...")
+- Q2-Q4: include "transitionCue" (neutral prerecorded transition, e.g., "I see. Thank you. Next...", "Interesting. Now I'd like to hear your opinion...", "Thank you. I have one final question...")
+Return JSON with a topic-specific title, context, interviewerName, interviewerGender ("male" or "female"), and questions (4 objects). Each question object needs spokenIntro (Q1) or transitionCue (Q2-Q4), question (spoken text), prepTimeSeconds (0), responseTimeSeconds (45), suggestedPoints (array of strings) and sampleAnswer (natural first-person response with a concrete example that fits 45 seconds).`;
       case 'build-sentence':
       case 'writing_build_sentence':
         if (isCoachMode) {
