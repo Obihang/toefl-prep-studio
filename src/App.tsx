@@ -23,6 +23,7 @@ import {
 } from './constants/filters';
 import { localGenerationEnabled } from './utils/localReview';
 import { getScholarUsername } from './utils/apiKey';
+import { preferFreshMaterial } from './utils/sameMaterial';
 import { createTopicRotation, pickPracticeItem } from './utils/examTopics';
 import { normalizeTaskData } from './utils/taskNormalizer';
 import { callBackendGenerate, canGenerateTask, generationFailureHint } from './services/geminiService';
@@ -418,7 +419,7 @@ export default function App() {
       const completedSet = new Set(getCompletedQuestionIds());
       const unsolved = bank.filter((q) => !isQuestionCompleted(q, completedSet));
       const poolToPick = unsolved.length > 0 ? unsolved : bank;
-      const chosen = pickPracticeItem(poolToPick, practiceMode, topic);
+      const chosen = pickPracticeItem(preferFreshMaterial(poolToPick, currentTaskType, scoreHistory), practiceMode, topic);
       const chosenIdx = bank.findIndex(
         (q) =>
           (chosen?.id && q.id === chosen.id) ||
@@ -475,7 +476,7 @@ export default function App() {
             if (bank.length > 0) {
               const unsolved = bank.filter((q) => !isQuestionCompleted(q, completedSet));
               const poolToPick = unsolved.length > 0 ? unsolved : bank;
-              const chosen = pickPracticeItem(poolToPick, practiceMode, topic);
+              const chosen = pickPracticeItem(preferFreshMaterial(poolToPick, currentTaskType, scoreHistory), practiceMode, topic);
               if (chosen) {
                 return {
                   ...prev,
@@ -823,7 +824,7 @@ export default function App() {
 
     // 1. If we have unpracticed questions in the local/synced filtered bank, pick one immediately
     if (unpracticedPool.length > 0) {
-      const chosen = pickPracticeItem(unpracticedPool, practiceMode, topic, (activeTask as any)?.topic);
+      const chosen = pickPracticeItem(preferFreshMaterial(unpracticedPool, currentTaskType, scoreHistory), practiceMode, topic, (activeTask as any)?.topic);
       setTierNotice(null);
       setCustomTasks((prev) => ({
         ...prev,

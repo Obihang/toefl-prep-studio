@@ -738,6 +738,7 @@ export function saveMockSetScore(
 export const EXAM_HISTORY_STORAGE_KEY = 'toefl_exam_history';
 
 export interface FullMockExamResult {
+  details?: import("../components/mock/Controls").Result[];
   id: string;
   setId: string;
   setTitle: string;
@@ -832,6 +833,7 @@ export function saveExamResult(
 ): FullMockExamResult {
   const now = input.completedAt || Date.now();
   const entry: FullMockExamResult = {
+    details: input.details,
     id: input.id || `exam-${now}-${Math.random().toString(36).slice(2, 6)}`,
     setId: input.setId || `mock_${now}`,
     setTitle: input.setTitle || 'Full Mock Exam',

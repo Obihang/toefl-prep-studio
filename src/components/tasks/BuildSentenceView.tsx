@@ -1,3 +1,4 @@
+import { tileSource, tileDestination } from '../../utils/tileDrag';
 import { useAttemptTiming } from '../useAttemptTiming';
 import React, { useState, useEffect, useMemo } from 'react';
 import { BuildSentenceTask } from '../../data/curatedQuestions';
@@ -448,6 +449,7 @@ export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplet
                         key={bIdx}
                         type="button"
                         disabled={state.checked}
+                        {...tileSource(idx, state.checked ? null : bIdx)}
                         onClick={() => handleClickBankTile(idx, bIdx)}
                         className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap shrink-0 ${
                           isUsed
@@ -503,7 +505,18 @@ export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplet
                         <button
                           key={slotIdx}
                           type="button"
-                          disabled={state.checked || !hasTile}
+                          disabled={state.checked}
+                          {...tileSource(idx, state.checked ? null : placedBankIdx)}
+                          {...tileDestination(idx, state.bankWords.length, (tile) => {
+                            setStates(prev => prev.map((row, i) => {
+                              if (i !== idx || row.checked) return row;
+                              const slots = [...row.slots];
+                              const from = slots.indexOf(tile);
+                              if (from >= 0) slots[from] = slots[slotIdx];
+                              slots[slotIdx] = tile;
+                              return {...row, slots};
+                            }));
+                          })}
                           onClick={() => handleClickSlot(idx, slotIdx)}
                           className={`inline-flex items-center justify-center min-w-[76px] px-2.5 py-1 text-sm font-semibold border-b-2 transition-all rounded-t-md ${
                             !hasTile

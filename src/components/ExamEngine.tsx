@@ -1366,6 +1366,7 @@ export const ExamEngine: React.FC = () => {
     Speaking: 0,
   });
   // Persist completed Full Mock Exam result into dedicated Mock Exam History (`toefl_exam_history`) when exam finishes
+  const detailsRef = useRef<import("./mock/Controls").Result[]>([]);
   const savedAttemptRef = useRef<boolean>(false);
   useEffect(() => {
     if (isTestComplete && !savedAttemptRef.current) {
@@ -1380,6 +1381,7 @@ export const ExamEngine: React.FC = () => {
         : 'Quick Randomized Full Mock Exam';
 
       saveExamResult({
+        details: detailsRef.current,
         setId: activeMockSet ? activeMockSet.id : `quick_mock_${Date.now()}`,
         setTitle,
         overallBand6: overallBand,
@@ -2141,7 +2143,8 @@ export const ExamEngine: React.FC = () => {
       accelerated={examMode === 'accelerated'}
       onRoute={routeModule}
       onExit={handleRetake}
-      onFinish={(scores) => {
+      onFinish={(scores, details) => {
+        detailsRef.current = details;
         setSectionScores(scores);
         setIsTestComplete(true);
       }}

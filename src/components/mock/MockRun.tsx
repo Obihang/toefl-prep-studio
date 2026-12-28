@@ -12,7 +12,7 @@ interface Props {
   bundle: ExamTaskBundle;
   accelerated: boolean;
   onRoute: (section: 'Reading' | 'Listening', track: AdaptiveTrack) => void;
-  onFinish: (scores: Scores) => void;
+  onFinish: (scores: Scores, details: Result[]) => void;
   onExit: () => void;
 }
 import { primary, type Result, type Submit } from './Controls';
@@ -51,6 +51,7 @@ export function MockRun({ bundle, accelerated, onRoute, onFinish, onExit }: Prop
   const step = results.length;
   const [section, title, normal, fast] = stages[step];
   const seconds = accelerated ? fast : normal;
+  const started = useRef(0);
   const submitted = useRef(-1);
   useEffect(() => {
     const element = root.current;
@@ -66,7 +67,9 @@ export function MockRun({ bundle, accelerated, onRoute, onFinish, onExit }: Prop
   const submit: Submit = (result) => {
     if (submitted.current >= step) return;
     submitted.current = step;
-    const next = [...results, result];
+    const now = Date.now();
+    const next = [...results, { ...result, section, title, startedAt: new Date(started.current).toISOString(),
+      submittedAt: new Date(now).toISOString(), elapsedMs: now - started.current }];
     if ((section === 'Reading' || section === 'Listening') && step % 2 === 0) {
       // Local approximation. ETS does not publish its routing model.
       onRoute(section, result.possible > 0 && result.points / result.possible >= 0.6 ? 'higher' : 'standard');
@@ -83,7 +86,7 @@ export function MockRun({ bundle, accelerated, onRoute, onFinish, onExit }: Prop
             ),
         );
       }
-      onFinish(scores);
+      onFinish(scores, next);
     } else {
       setReady(false);
       setResults(next);
@@ -155,7 +158,7 @@ export function MockRun({ bundle, accelerated, onRoute, onFinish, onExit }: Prop
                   (accelerated ? 'You have 30 seconds per answer.' : 'You have 45 seconds per answer.')}
               </p>
             )}
-            <button className={primary} onClick={() => setReady(true)}>
+            <button className={primary} onClick={() => { started.current = Date.now(); setReady(true); }}>
               Begin {title}
             </button>
           </section>

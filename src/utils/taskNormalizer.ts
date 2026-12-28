@@ -1,3 +1,4 @@
+import { refreshSpeaking } from './speakingRefresh';
 import { repairPassage, repairSentence } from './questionRepairs';
 import {
   LEVELS,
@@ -1351,6 +1352,7 @@ const FALLBACK_BUILD_SENTENCE_ITEMS = [
 ];
 
 export interface NormalizedBuildSentenceItem {
+  alternativeTargets?: string[];
   id?: string;
   context: string;
   framePrefix: string;
@@ -1367,6 +1369,24 @@ export interface NormalizedBuildSentenceItem {
   explanation: string;
 }
 
+const compactExchanges = [
+  ["Not yet; they are waiting for the X-ray", "Have you seen the lab report?", "Do you know when the results will be published?", "Use statement order after when."],
+  ["Had the flight from Zurich", "Why was the lecture postponed?", "The speaker missed her flight because of the fog.", "Use because of before a noun phrase."],
+  ["By offering rebates to homeowners", "How did the city save electricity?", "Residents who installed new thermostats received a discount.", "Who introduces a clause describing residents."],
+  ["Rarely have researchers encountered", "What did the team discover?", "They found a bowl that was almost intact.", "That introduces a clause describing the bowl."],
+  ["Under no circumstances will the research office", "Can we submit the budget today?", "Has the chair signed the application yet?", "Place has before the subject in a direct question."],
+  ["Not only do LEDs consume", "Why did you replace the lamps?", "The new ones use much less electricity.", "Use less with a mass noun."],
+  ["So sensitive are the optical", "Why did you check the sensors again?", "Even small temperature changes can affect the readings.", "Use the base verb after can."],
+  ["Only after the coastal boundary", "Fishing will be restricted soon.", "Did they say when the restrictions would begin?", "Use statement order in the embedded question."],
+  ["They requested that an additional control", "Did the reviewers accept the paper?", "They asked us to repeat the experiment.", "Use ask plus object and infinitive."],
+  ["Not only do the new membranes", "Why was the water filter replaced?", "The old one had stopped working properly.", "Use the past perfect for the earlier event."],
+  ["Under no circumstances should raw radar", "Should we publish the measurements tonight?", "We should wait until the data have been checked.", "Use the passive after until here."],
+  ["Had the city planted fewer", "Why is the plaza cooler now?", "The trees we planted last year provide shade.", "The relative clause modifies trees."],
+  ["Scarcely had the scanning project", "The archives are now online.", "Could you show me how to access the records?", "Use how followed by an infinitive."],
+  ["The reflective sealant proved", "How did the coating perform?", "It lasted much longer than we had expected.", "Use than after the comparative."],
+  ["Only by completing the four-hour", "Can new students use the microscope?", "They need to complete a safety workshop first.", "Use the infinitive after need."],
+];
+
 export function normalizeBuildSentenceItem(
   it: any,
   idx: number = 0,
@@ -1374,6 +1394,12 @@ export function normalizeBuildSentenceItem(
   _title?: string
 ): NormalizedBuildSentenceItem {
   it = repairSentence(it);
+  // Match only the legacy mock prompts, including cached copies.
+  const replacement = compactExchanges.find(([start]) => it?.targetSentence?.startsWith(start));
+  if (replacement) {
+    const [, context, targetSentence, grammarRule] = replacement;
+    it = { id: it.id, context, targetSentence, grammarRule };
+  }
   const fb = FALLBACK_BUILD_SENTENCE_ITEMS[idx % FALLBACK_BUILD_SENTENCE_ITEMS.length];
   const rawAns = String(
     it?.targetSentence || it?.answer || it?.correctSentence || it?.sentence || fb.answer
@@ -1493,6 +1519,7 @@ export function normalizeBuildSentenceItem(
   return {
     ...(it?.id ? { id: String(it.id) } : {}),
     context: cleanContext,
+    ...(Array.isArray(it?.alternativeTargets) ? { alternativeTargets: it.alternativeTargets.filter((a: unknown) => typeof a === 'string') } : {}),
     framePrefix,
     frameSuffix,
     targetChunks,
@@ -1560,8 +1587,9 @@ const FALLBACK_LISTEN_REPEAT_SENTENCES = [
 
 export function normalizeTaskContent(taskType: string, rawTask: any): any {
   const canonicalType = canonicalizeTaskType(taskType);
-  const task = rawTask && typeof rawTask === 'object' ? (rawTask.content && typeof rawTask.content === 'object' && !rawTask.title ? { ...rawTask, ...rawTask.content } : rawTask) : {};
+  const sourceTask = rawTask && typeof rawTask === 'object' ? (rawTask.content && typeof rawTask.content === 'object' && !rawTask.title ? { ...rawTask, ...rawTask.content } : rawTask) : {};
 
+  const task = refreshSpeaking(canonicalType, sourceTask);
   switch (canonicalType) {
     case 'complete-words': {
       const cw = normalizeCompleteWordsTask(task);

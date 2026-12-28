@@ -1,3 +1,4 @@
+import { interviewPrompt } from '../../utils/interviewPrompt';
 import { useAttemptTiming } from '../useAttemptTiming';
 import { InterviewerAvatar } from './InterviewerAvatar';
 import { StepProgressBar } from '../shared/StepProgressBar';
@@ -200,7 +201,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     if (!task?.questions || task.questions.length === 0) return;
     let cancelled = false;
 
-    const firstQ = task.questions[0]?.question;
+    const firstQ = task.questions[0] && interviewPrompt(task.questions[0], 0);
     if (firstQ) {
       const firstChunks = chunkTextForTTS(firstQ);
       if (firstChunks.length > 0) {
@@ -209,9 +210,9 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     }
 
     (async () => {
-      for (const q of task.questions) {
+      for (const [index, q] of task.questions.entries()) {
         if (cancelled) break;
-        await prefetchSpeechAudio(q.question, interviewerVoice, interviewerGender).catch(() => {});
+        await prefetchSpeechAudio(interviewPrompt(q, index), interviewerVoice, interviewerGender).catch(() => {});
       }
     })();
 
@@ -313,13 +314,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     if (!targetQ) return;
     const parsed = parseDialogueLine(targetQ.question);
     const qMeta = targetQ as typeof targetQ & { spokenIntro?: string; transitionCue?: string };
-    const cleanQ = [
-      qMeta.spokenIntro,
-      qMeta.transitionCue,
-      parsed.spokenText || stripSpeakerAndFormatting(targetQ.question),
-    ]
-      .filter(Boolean)
-      .join(' ');
+    const cleanQ = interviewPrompt({...qMeta, question: parsed.spokenText || stripSpeakerAndFormatting(targetQ.question)}, qIdx);
     const effGender = interviewerGender;
     const voice = interviewerVoice;
 
@@ -328,9 +323,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
       | (typeof targetQ & { spokenIntro?: string; transitionCue?: string })
       | undefined;
     if (nextItem?.question) {
-      const nextFull = [nextItem.spokenIntro, nextItem.transitionCue, nextItem.question]
-        .filter(Boolean)
-        .join(' ');
+      const nextFull = interviewPrompt(nextItem, qIdx + 1);
       const nextChunks = chunkTextForTTS(nextFull);
       if (nextChunks.length > 0) {
         fetchCloudTtsAudio(nextChunks[0], effGender, voice).catch(() => {});

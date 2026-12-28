@@ -1,8 +1,9 @@
+import { sameMaterial } from '../../utils/sameMaterial';
 import { useState, useRef, useEffect } from 'react';
 import { candidates, type FullBundle } from './Supplement';
 import { normalizeCompleteWordsTask, normalizeListeningChooseResponseTask } from '../../utils/taskNormalizer';
 import { isAcceptedCTestAnswer } from '../tasks/CompleteWordsView';
-import { Clock, primary, secondary, columns, type Submit } from './Controls';
+import { useItemTiming, Clock, primary, secondary, columns, type Submit } from './Controls';
 import { Playback, type Voices } from './Audio';
 
 type Page = {
@@ -49,7 +50,11 @@ function pages(b: FullBundle, listening: boolean, second: boolean): Page[] {
   );
   const dialogue = second ? b.listeningMod2 : b.listeningMod1;
   const notice = second ? b.announcementMod2 : b.announcementMod1;
-  const talk = second ? b.academicTalkMod2 : b.academicTalkMod1;
+  const readings = [b.readingMod1, b.readingMod2, ...b.extra.academic];
+  const talks = candidates(b, b.extra.talk, [b.academicTalkMod1, b.academicTalkMod2], second)
+    .filter(t => !readings.some(r => sameMaterial(r, t)));
+  const primaryTalk = second ? b.academicTalkMod2 : b.academicTalkMod1;
+  const talk = readings.some(r => sameMaterial(r, primaryTalk)) ? talks.shift() ?? primaryTalk : primaryTalk;
   const group = (title: string, script: string, questions: Question[]) =>
     questions.map((q, i) => ({
       title,
@@ -77,7 +82,7 @@ function pages(b: FullBundle, listening: boolean, second: boolean): Page[] {
   ];
   const needed = Math.max(0, (second ? 23 : 24) - base.length);
   const notices = candidates(b, b.extra.announcement, [b.announcementMod1, b.announcementMod2], second);
-  const talks = candidates(b, b.extra.talk, [b.academicTalkMod1, b.academicTalkMod2], second);
+
   const clips = [
     ...notices
       .slice(0, 1)
@@ -91,7 +96,11 @@ function pages(b: FullBundle, listening: boolean, second: boolean): Page[] {
   );
   const exchanges = candidates(b, b.extra.response, [b.chooseResponseMod1, b.chooseResponseMod2], second)
     .flatMap(choices)
-    .filter((p) => p.audio && !seen.has(p.audio))
+     .filter(p => {
+      if (!p.audio || seen.has(p.audio)) return false;
+      seen.add(p.audio);
+      return true;
+    })
     .slice(0, needed - clips.length);
   return [...exchanges, ...base, ...clips];
 }
@@ -151,6 +160,7 @@ export function Objective({
     items[i].parts ? blanks.filter((_, j) => words[j]?.trim()).length : Number(answers[i] !== undefined);
   const total = items.reduce((sum, _, i) => sum + count(i), 0);
   const remaining = total - items.reduce((sum, _, i) => sum + answered(i), 0);
+  const timing = useItemTiming(review ? -1 : index);
   function finish() {
     const points = items.reduce((sum, item, i) => {
       if (!item.parts) return sum + Number(answers[i] !== undefined && answers[i] === item.answer);
@@ -162,7 +172,15 @@ export function Objective({
         ).length
       );
     }, 0);
-    submit({ points, possible: total });
+    submit({ points, possible: total, items: items.map((item,i) => ({
+      ...item, ...timing(i),
+      response: item.parts ? blanks.map((solution,j) => ({
+        response: words[j] || null, expected: solution,
+        correct: isAcceptedCTestAnswer(item.parts![j*2].match(/[a-z'’-]+$/i)?.[0] || '', words[j] || '', solution)
+      })) : item.options?.[answers[i]] ?? null,
+      expected: item.options?.[item.answer ?? -1],
+      correct: item.parts ? undefined : answers[i] !== undefined && answers[i] === item.answer
+    })) });
   }
   const go = (i: number) => {
     setReview(false);

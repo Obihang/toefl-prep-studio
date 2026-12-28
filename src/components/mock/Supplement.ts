@@ -52,7 +52,13 @@ export function candidates<T extends { id?: string; title: string }>(
 ) {
   const key = b.completeWordsMod1.id || b.completeWordsMod1.title;
   const offset = Array.from(key).reduce((sum, c) => sum + c.charCodeAt(0), 0) % Math.max(1, list.length);
-  return [...list.slice(offset), ...list.slice(0, offset)].filter(
+  const used = new Set(reserved.map(r => r.title.trim().toLowerCase()));
+  return [...list.slice(offset), ...list.slice(0, offset)].filter(t => {
+    const key = t.title.trim().toLowerCase();
+    if (used.has(key) || reserved.some(r => r.id && r.id === t.id)) return false;
+    used.add(key);
+    return true;
+  }).filter(
     (t, i) =>
       i % 2 === Number(second) && !reserved.some((r) => (r.id && r.id === t.id) || r.title === t.title),
   );

@@ -26,7 +26,7 @@ export function localDay(value: string | number | Date) {
 }
 
 export function dailyProgress(day: string, history: PracticeRecord[], exams: FullMockExamResult[], notes: Mistake[]) {
-  const attempts = history.filter(r => localDay(r.date) === day).map(r => ({
+  const attempts = history.filter(r => localDay(r.date) === day || day === "all").map(r => ({
     startedAt: r.startedAt, submittedAt: r.submittedAt, activeSeconds: r.startedAt ? r.timeSpentSeconds : undefined,
     date: r.date, section: r.section, taskType: r.taskType, title: r.taskTitle,
     score: r.score, maxScore: r.maxScore, rawScore: r.rawScore, rawMaxScore: r.rawMaxScore,
@@ -44,13 +44,13 @@ export function dailyProgress(day: string, history: PracticeRecord[], exams: Ful
       incorrect: items.filter(i => !i.correct && i.response).length,
       unanswered: items.filter(i => !i.correct && !i.response).length };
   });
-  const mockScores = exams.filter(e => localDay(e.completedAt || e.date) === day)
-    .map(({setTitle, date, completedAt, overallBand6, totalScore120, sectionScores}) =>
-      ({setTitle, date, completedAt, overallBand6, totalScore120, sectionScores}));
-  const notebook = notes.filter(n => localDay(n.createdAt) === day)
+  const mockScores = exams.filter(e => localDay(e.completedAt || e.date) === day || day === "all")
+    .map(({setTitle, date, completedAt, overallBand6, totalScore120, sectionScores, details}) =>
+      ({setTitle, date, completedAt, overallBand6, totalScore120, sectionScores, details}));
+  const notebook = notes.filter(n => localDay(n.createdAt) === day || day === "all")
     .map(({questionId, taskType, userAnswer, correctAnswer, explanation}) =>
       ({question: questionId, taskType, userAnswer, correctAnswer, explanation}));
   return { day, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    scope: 'Saved Exam practice (latest 100 attempts) and mock scores. Null answers indicate older or open-ended attempts. Counts use recorded items only. Notebook entries may overlap or include Coach and are excluded from counts. Practice bands are estimates.',
+    scope: 'Saved Exam practice (latest 100 attempts) and completed mocks. Mock elapsedMs includes audio and processing within stages. Shared passages and blanks have page timing. Older mocks may only have scores. Null answers indicate older or open-ended attempts. Counts use recorded items only. Notebook entries may overlap or include Coach and are excluded from counts. Practice bands are estimates.',
     sections, attempts, mockScores, notebook };
 }

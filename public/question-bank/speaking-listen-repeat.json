@@ -7,7 +7,7 @@
     "speakerName": "Sarah (Lab Coordinator)",
     "speakerGender": "female",
     "sentences": [
-      "Welcome to the undergraduate biology laboratory.",
+      "Our lab session starts at nine.",
       "Please store your backpacks inside the hallway lockers.",
       "Safety goggles and lab coats are required at all times.",
       "You will find clean glass slides inside the top cabinet drawer.",
@@ -24,7 +24,7 @@
     "speakerName": "Marcus (Head Librarian)",
     "speakerGender": "male",
     "sentences": [
-      "Welcome to the main university library.",
+      "This floor houses the reference collection.",
       "Our reference desk is located on this floor.",
       "You can borrow up to ten books with your card.",
       "Quiet individual study carrels are available on the third and fourth floors.",
@@ -41,7 +41,7 @@
     "speakerName": "Elena (Sustainability Coordinator)",
     "speakerGender": "female",
     "sentences": [
-      "Thank you for joining our workshop.",
+      "Let's take a look at recycling.",
       "Our campus is committed to reducing plastic waste.",
       "Water refill stations have been installed in every building.",
       "Please separate paper, aluminum cans, and glass into the blue bins.",
@@ -58,7 +58,7 @@
     "speakerName": "Dr. Chen (Observatory Guide)",
     "speakerGender": "male",
     "sentences": [
-      "Welcome to the campus rooftop observatory.",
+      "The dome opens just after sunset.",
       "Please keep flashlights turned off inside the dome.",
       "Your eyes need several minutes to adjust to darkness.",
       "Tonight our main telescope is pointed directly toward the Orion Nebula.",
@@ -75,7 +75,7 @@
     "speakerName": "Clara (Museum Docent)",
     "speakerGender": "female",
     "sentences": [
-      "Welcome to the university paleontology gallery.",
+      "Our tour begins with the fossils.",
       "Please stay behind the glass barriers at all times.",
       "Flash photography is not permitted inside the fossil exhibition hall.",
       "The dinosaur skeleton in the center was excavated in northern Montana.",
@@ -92,7 +92,7 @@
     "speakerName": "David (Academic Advisor)",
     "speakerGender": "male",
     "sentences": [
-      "Welcome to the fall advising session.",
+      "Have your student number ready today.",
       "Course registration opens next Monday at eight o'clock.",
       "Please review your degree audit before selecting your classes.",
       "Every declared major requires at least two upper-level seminar courses.",
@@ -109,7 +109,7 @@
     "speakerName": "Dr. Alvarez (Field Station Director)",
     "speakerGender": "female",
     "sentences": [
-      "Welcome to the coastal research station.",
+      "We start our fieldwork tomorrow morning.",
       "Low tide begins at seven tomorrow morning.",
       "Please wear waterproof boots when walking across the rocks.",
       "We will record water temperature and salinity at five tidal pools.",
@@ -126,7 +126,7 @@
     "speakerName": "Prof. Ross (Seminar Instructor)",
     "speakerGender": "male",
     "sentences": [
-      "Let's review next week's presentation guidelines.",
+      "Let's review the group presentation schedule.",
       "Each research team will have twelve minutes total.",
       "Please upload your slide deck before class on Tuesday.",
       "Your presentation should analyze one recent case of market price regulation.",
@@ -143,7 +143,7 @@
     "speakerName": "Liam (Lab Director)",
     "speakerGender": "male",
     "sentences": [
-      "Welcome to the engineering maker space.",
+      "This workshop is open every weekday.",
       "All students must sign in at the front desk.",
       "Protective eyewear is mandatory near the laser cutting machines.",
       "You can export your three-dimensional design files to a USB drive.",
@@ -160,7 +160,7 @@
     "speakerName": "Ms. Bennett (Archive Curator)",
     "speakerGender": "female",
     "sentences": [
-      "Welcome to the rare book archive.",
+      "Leave your bags outside the archive.",
       "Food and beverages are strictly prohibited in here.",
       "Please use only wooden pencils when taking research notes.",
       "Ink pens could permanently damage the fragile nineteenth-century manuscript pages.",

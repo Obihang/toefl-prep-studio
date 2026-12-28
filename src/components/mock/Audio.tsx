@@ -1,3 +1,4 @@
+import { interviewPrompt } from '../../utils/interviewPrompt';
 import { useState, useEffect, useRef } from 'react';
 import {
   playRecordingBeep,
@@ -5,6 +6,7 @@ import {
   type VoiceSession,
   stopSpeaking,
   pickRandomVoice,
+  prefetchSpeechAudio,
   speakWithCloudTTS,
   calculateSentenceMatch,
 } from '../../utils/audioSpeech';
@@ -50,6 +52,11 @@ export function Playback({
       while (cursor.current < lines.length) {
         const { speakerName, spokenText } = lines[cursor.current];
         const voice = voices[Number(Boolean(male) !== Boolean(speakerName && speakerName !== first))];
+        const next = lines[cursor.current+1];
+        if (next) {
+          const v = voices[Number(Boolean(male) !== Boolean(next.speakerName && next.speakerName !== first))];
+          void prefetchSpeechAudio(next.spokenText, v.voiceId, v.gender).catch(() => {});
+        }
         let error = false;
         await speakWithCloudTTS(spokenText, voice.gender, {
           voice: voice.voiceId,
@@ -98,7 +105,7 @@ export function Playback({
   );
 }
 
-type Response = { transcript: string; duration: number; fillers: number };
+type Response = { startedAt: string; submittedAt: string; transcript: string; duration: number; fillers: number };
 type Phase = 'checking' | 'playing' | 'starting' | 'recording' | 'processing' | 'error';
 export function Speaking({
   bundle,
@@ -115,9 +122,9 @@ export function Speaking({
 }) {
   const task = bundle.speaking;
   const prompts = interview
-    ? task.questions.map((q) => {
+    ? task.questions.map((q, index) => {
         const qMeta = q as typeof q & { spokenIntro?: string; transitionCue?: string };
-        return [qMeta.spokenIntro, qMeta.transitionCue, q.question].filter(Boolean).join(' ');
+        return interviewPrompt(qMeta, index);
       })
     : bundle.listenRepeat.sentences.map((s) => s.replace(/\|/g, ' '));
   const [responses, setResponses] = useState<Response[]>([]);
@@ -128,9 +135,14 @@ export function Speaking({
   const alive = useRef(false);
   const started = useRef(0);
   const i = responses.length;
+  const upcoming = prompts[i+1];
   const words = prompts[i].trim().split(/\s+/).length;
   const seconds = interview ? (accelerated ? 30 : 45) : words <= 9 ? 8 : words <= 13 ? 10 : 12;
   const male = (interview ? task.interviewerGender : bundle.listenRepeat.speakerGender) === 'male';
+  useEffect(() => {
+    const v = voices[Number(male)];
+    if (upcoming) void prefetchSpeechAudio(upcoming, v.voiceId, v.gender).catch(() => {});
+  }, [upcoming, voices, male]);
   useEffect(() => {
     alive.current = true;
     let cancelled = false;
@@ -191,6 +203,7 @@ export function Speaking({
   }
   function advance(response: Response) {
     const all = [...responses, response];
+    const items = all.map((r,j) => ({ ...r, prompt: prompts[j], elapsedMs: Date.parse(r.submittedAt) - Date.parse(r.startedAt) }));
     if (all.length < prompts.length) {
       setResponses(all);
       setWarning('');
@@ -203,7 +216,10 @@ export function Speaking({
         const { percentage, wordStatuses } = calculateSentenceMatch(prompts[j], r.transcript);
         return sum + scoreListenRepeatSentence(percentage, wordStatuses).score5;
       }, 0);
-      submit({ points, possible: all.length * 5 });
+      submit({ points, possible: all.length * 5, items: items.map(r => {
+        const match = calculateSentenceMatch(r.prompt, r.transcript);
+        return { ...r, points: r.transcript ? scoreListenRepeatSentence(match.percentage, match.wordStatuses).score5 : 0 };
+      }) });
       return;
     }
     const submissionData = all.map(({ transcript, duration, fillers }, j) => ({
@@ -226,13 +242,14 @@ export function Speaking({
           },
         ).scaledScore
       : 0;
-    submit({ points: (score / 6) * all.length, possible: 5 * all.length });
+    submit({ points: (score / 6) * all.length, items, possible: 5 * all.length });
   }
   async function stop() {
     const mic = session.current;
     if (!mic) return;
     session.current = null;
-    const duration = Math.max(1, (Date.now() - started.current) / 1000);
+    const end = Date.now();
+    const duration = Math.max(1, (end - started.current) / 1000);
     setPhase('processing');
     try {
       const result = await mic.stop();
@@ -241,7 +258,7 @@ export function Speaking({
         fail('Your recording could not be transcribed. Check your microphone and transcription settings.');
         return;
       }
-      advance({ transcript: result.transcript.trim(), duration, fillers: result.fillerWordsCount || 0 });
+      advance({ startedAt: new Date(started.current).toISOString(), submittedAt: new Date(end).toISOString(), transcript: result.transcript.trim(), duration, fillers: result.fillerWordsCount || 0 });
     } catch {
       if (alive.current) fail('The recording could not be processed.');
     }
@@ -319,7 +336,7 @@ export function Speaking({
               </button>
               <button
                 className={secondary}
-                onClick={() => advance({ transcript: '', duration: seconds, fillers: 0 })}
+                onClick={() => advance({ startedAt: new Date(started.current).toISOString(), submittedAt: new Date().toISOString(), transcript: '', duration: seconds, fillers: 0 })}
               >
                 Leave unanswered
               </button>

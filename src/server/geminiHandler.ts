@@ -1280,6 +1280,8 @@ Return JSON format: {"title": "Academic Discussion Board", "professorName": "Pro
   };
 
   let prompt = getPrompt(taskType, level, topic);
+  prompt += `
+Create original material in the assigned format. Vary the setting, opening, names and reasoning required. Never recycle a familiar passage as a lecture. Use natural language and realistic details. For objective questions check each key against the final text or audio, with plausible distinct distractors and only one defensible answer. Avoid clues from option length. For sentence building use concise everyday exchanges without stacked clauses or forced inversions. For interviews introduce one topic, then link personal experience, preference, opinion and a broader issue conversationally. Explicitly ask for reasons. Avoid assuming any previous answer. For repetition vary the sequence of actions without a formulaic greeting or farewell. Do not add fields outside the schema.`;
   if (['listen-repeat', 'speaking_listen_repeat', 'speaking-listen-repeat', 'speaking-interview', 'speaking_interview', 'write-email', 'writing_email'].includes(taskType)) {
     const settings: Record<string, string[]> = {
       'science-tech': ['digital privacy workshop', 'equipment lending desk', 'student app design contest'],

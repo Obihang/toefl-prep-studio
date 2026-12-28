@@ -1,8 +1,9 @@
+import { tileSource, tileDestination } from '../../utils/tileDrag';
 import { useState } from 'react';
 import { normalizeBuildSentenceItem } from '../../utils/taskNormalizer';
 import { evaluateLocally } from '../../utils/localEvaluator';
 import { candidates, type FullBundle } from './Supplement';
-import { Clock, primary, secondary, columns, type Submit } from './Controls';
+import { useItemTiming, Clock, primary, secondary, columns, type Submit } from './Controls';
 
 function shuffle(words: string[], target: string[]) {
   const tiles = [...words];
@@ -45,10 +46,16 @@ export function Writing({
   const [response, setResponse] = useState('');
   const item = items[index];
   const placed = answers[index];
+  const dropAt = (j: number) => tileDestination(index, item.tiles.length, tile => {
+    const next = placed.filter(i => i !== tile);
+    next.splice(j, 0, tile);
+    update(next.slice(0, item.targetChunks.length));
+  });
   const update = (tiles: number[]) => setAnswers(answers.map((old, i) => (i === index ? tiles : old)));
+  const timing = useItemTiming(index);
   function finish() {
     if (task === 0) {
-      const points = items.filter((row, i) => {
+      const verdicts = items.map((row, i) => {
         const placedWords = answers[i]
           .map((tileIdx) => row.tiles[tileIdx]?.toLowerCase().trim() || '')
           .filter(Boolean);
@@ -64,8 +71,10 @@ export function Writing({
           );
         }
         return false;
-      }).length;
-      submit({ points, possible: items.length });
+      });
+      submit({ points: verdicts.filter(Boolean).length, possible: items.length,
+        items: items.map((row,i) => ({ ...row, ...timing(i), correct: verdicts[i],
+          response: answers[i].map(tile => row.tiles[tile]).join(' ') || null })) });
     } else {
       const prompt = task === 1 ? email : discussion;
       const score = response.trim()
@@ -73,7 +82,7 @@ export function Writing({
             task: prompt,
           }).scaledScore
         : 0;
-      submit({ points: score / 6, possible: 5 });
+      submit({ points: score / 6, possible: 5, items: [{ ...timing(0), prompt, response }] });
     }
   }
   return (
@@ -94,11 +103,12 @@ export function Writing({
               {item.framePrefix}
               {item.targetChunks.map((_, j) =>
                 placed[j] === undefined ? (
-                  <span key={j} className="w-16 border-b border-slate-600" />
+                  <span key={j} {...dropAt(j)} className="inline-block h-10 w-16 border-b border-slate-600" />
                 ) : (
                   <button
                     className={secondary}
                     key={j}
+                    {...tileSource(index, placed[j])} {...dropAt(j)}
                     onClick={() => update(placed.filter((_, k) => j !== k))}
                   >
                     {item.tiles[placed[j]]}
@@ -113,6 +123,7 @@ export function Writing({
                   className={secondary}
                   disabled={placed.includes(i) || placed.length === item.targetChunks.length}
                   key={i}
+                  {...tileSource(index, i)}
                   onClick={() => update([...placed, i])}
                 >
                   {tile}
