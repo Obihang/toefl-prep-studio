@@ -382,7 +382,8 @@ export function getStoredTtsApiKey(provider: string): string {
     return (localStorage.getItem('transcriber_groq_api_key') || '').trim();
   }
   if (provider === 'gemini') {
-    return (localStorage.getItem('toefl_key_gemini') || localStorage.getItem('toefl_gemini_api_key') || '').trim();
+    // Reuse dedicated Gemini STT key; strictly isolated from question-generation keys
+    return (localStorage.getItem('transcriber_gemini_api_key') || '').trim();
   }
   if (provider === 'openai') {
     return (localStorage.getItem('toefl_key_openai') || '').trim();
@@ -476,6 +477,11 @@ export function getApiHeaders(): Record<string, string> {
 
   if (ttsBaseUrl) {
     headers['x-tts-base-url'] = ttsBaseUrl;
+  }
+
+  const ttsGeminiKey = getStoredTtsApiKey('gemini');
+  if (ttsGeminiKey) {
+    headers['x-tts-gemini-key'] = ttsGeminiKey;
   }
 
   // Pass ALL configured keys in headers for dynamic backend failover

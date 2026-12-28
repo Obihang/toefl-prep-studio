@@ -669,6 +669,76 @@ async function synthesizeWithZeroKeyFetch(
   return null;
 }
 
+async function callGeminiTtsWithFallback(
+  cleanText: string,
+  apiKey: string,
+  options: { isMale: boolean }
+): Promise<{ buffer: Buffer; mimeType: string; modelUsed: string }> {
+  const wrapPcmIfNeeded = (rawBase64: string, mime: string): { buffer: Buffer; mimeType: string } => {
+    const rawBuf = Buffer.from(rawBase64, 'base64');
+    const isRiff = rawBuf.length >= 4 && rawBuf.toString('ascii', 0, 4) === 'RIFF';
+    if (!isRiff && (mime.toLowerCase().includes('pcm') || mime.toLowerCase().includes('l16'))) {
+      const rateMatch = mime.match(/rate=(\d+)/i);
+      const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+      const header = Buffer.alloc(44);
+      header.write('RIFF', 0);
+      header.writeUInt32LE(36 + rawBuf.length, 4);
+      header.write('WAVE', 8);
+      header.write('fmt ', 12);
+      header.writeUInt32LE(16, 16);
+      header.writeUInt16LE(1, 20);
+      header.writeUInt16LE(1, 22);
+      header.writeUInt32LE(sampleRate, 24);
+      header.writeUInt32LE(sampleRate * 2, 28);
+      header.writeUInt16LE(2, 32);
+      header.writeUInt16LE(16, 34);
+      header.write('data', 36);
+      header.writeUInt32LE(rawBuf.length, 40);
+      return { buffer: Buffer.concat([header, rawBuf]), mimeType: 'audio/wav' };
+    }
+    return { buffer: rawBuf, mimeType: mime || 'audio/wav' };
+  };
+
+  try {
+    const res = await synthesizeGeminiTts(cleanText, apiKey, { isMale: options.isMale });
+    const wrapped = wrapPcmIfNeeded(res.base64Audio, res.mimeType);
+    return { ...wrapped, modelUsed: res.modelUsed };
+  } catch (primaryErr: any) {
+    const msg = String(primaryErr?.message || '');
+    if (!msg.includes('404')) {
+      throw primaryErr;
+    }
+    // Fallback to Google AI Studio's current TTS preview model if 3.8-flash-lite-tts is 404
+    const fallbackModel = 'gemini-2.5-flash-preview-tts';
+    const geminiVoice = options.isMale ? 'Puck' : 'Kore';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${fallbackModel}:generateContent?key=${apiKey.trim()}`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: cleanText }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: geminiVoice } } },
+        },
+      }),
+    });
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      throw new Error(`Gemini HTTP ${response.status}: ${errText.slice(0, 160)}`);
+    }
+    const data: any = await response.json();
+    const part = data.candidates?.[0]?.content?.parts?.[0];
+    const base64Audio = part?.inlineData?.data;
+    const mimeType = part?.inlineData?.mimeType || 'audio/wav';
+    if (!base64Audio || typeof base64Audio !== 'string' || base64Audio.length < 100) {
+      throw new Error('No valid audio data returned from Gemini TTS API.');
+    }
+    const wrapped = wrapPcmIfNeeded(base64Audio, mimeType);
+    return { ...wrapped, modelUsed: `${fallbackModel} (${geminiVoice})` };
+  }
+}
+
 export async function handleTtsEndpoint(req: Req, res: Res) {
   try {
     // Verify token if present, but do NOT block guests practicing tasks without login
@@ -771,18 +841,27 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
 
     const requestedProvider = ttsProvider || provider;
     const groqTtsKey =
-      ttsApiKey ||
-      voiceApiKey ||
+      (requestedProvider === 'groq' ? (ttsApiKey || voiceApiKey) : '') ||
       (requestedProvider === 'groq' ? (process.env.GROQ_API_KEY || '').trim() : '');
+    const geminiTtsKey =
+      (req.headers['x-tts-gemini-key'] || '').toString().trim() ||
+      (requestedProvider === 'gemini' ? (ttsApiKey || voiceApiKey) : '');
     const useGroqTts = requestedProvider === 'groq' && Boolean(groqTtsKey);
-    const cacheProviderTag = useGroqTts ? 'groq' : requestedProvider === 'openai' ? 'openai' : 'edge';
+    const useGeminiTts = requestedProvider === 'gemini' && Boolean(geminiTtsKey);
+    const cacheProviderTag = useGroqTts
+      ? 'groq'
+      : useGeminiTts
+      ? 'gemini'
+      : requestedProvider === 'openai'
+      ? 'openai'
+      : 'edge';
 
     const hash = crypto
       .createHash('sha256')
       .update(`${cacheProviderTag}:::${cleanText}:::${selectedVoice}:::${pitch}:::${rateStr}`)
       .digest('hex');
 
-    const blobExt = useGroqTts ? 'wav' : 'mp3';
+    const blobExt = useGroqTts || useGeminiTts ? 'wav' : 'mp3';
     const blobPath = `toefl-tts/${hash}.${blobExt}`;
     let audioUrl: string | undefined;
 
@@ -800,7 +879,7 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
       return res.status(200).json({
         success: true,
         audioUrl,
-        mimeType: useGroqTts ? 'audio/wav' : 'audio/mpeg',
+        mimeType: useGroqTts || useGeminiTts ? 'audio/wav' : 'audio/mpeg',
         modelUsed: `Cached Voice (${selectedVoice})`,
         providerUsed: 'cached',
         hash,
@@ -837,11 +916,31 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
         }
       } catch (groqErr: any) {
         fallbackReason = groqErr?.message || 'Groq TTS unavailable';
-        console.warn('Groq TTS failed, falling back to Edge TTS:', redactSensitiveInfo(groqErr));
+        console.warn('Groq TTS failed, checking Gemini/Edge fallback:', redactSensitiveInfo(groqErr));
       }
     }
 
-    // Stage 1b: Explicit custom OpenAI TTS when requestedProvider === 'openai' and customKey is provided
+    // Stage 1b: Gemini AI Studio TTS (either primary when requestedProvider === 'gemini' or fallback from Groq)
+    if ((!audioBuffer || audioBuffer.length === 0) && geminiTtsKey && (requestedProvider === 'groq' || requestedProvider === 'gemini')) {
+      try {
+        const geminiRes = await callGeminiTtsWithFallback(cleanText, geminiTtsKey, { isMale });
+        if (geminiRes.buffer.length > 0) {
+          audioBuffer = geminiRes.buffer;
+          mimeType = geminiRes.mimeType;
+          modelUsed = geminiRes.modelUsed;
+          providerUsed = 'gemini';
+          if (fallbackReason) {
+            fallbackReason = `${fallbackReason}; fell back to Gemini TTS`;
+          }
+        }
+      } catch (geminiErr: any) {
+        const gMsg = geminiErr?.message || 'Gemini TTS unavailable';
+        fallbackReason = fallbackReason ? `${fallbackReason}; Gemini fallback failed (${gMsg})` : gMsg;
+        console.warn('Gemini TTS failed, falling back to Edge TTS:', redactSensitiveInfo(geminiErr));
+      }
+    }
+
+    // Stage 1c: Explicit custom OpenAI TTS when requestedProvider === 'openai' and customKey is provided
     if ((!audioBuffer || audioBuffer.length === 0) && requestedProvider === 'openai' && customKey) {
       try {
         const openaiVoice = gender === 'male' ? 'onyx' : 'nova';

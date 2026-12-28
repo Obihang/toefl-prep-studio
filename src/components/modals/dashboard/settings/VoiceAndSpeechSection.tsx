@@ -21,12 +21,18 @@ export const VoiceAndSpeechSection: React.FC = () => {
     if (typeof localStorage === 'undefined') return '';
     return (localStorage.getItem('tts_api_key_groq') || '').trim();
   });
+  const [geminiTtsKeyInput, setGeminiTtsKeyInput] = useState<string>(() => {
+    if (typeof localStorage === 'undefined') return '';
+    return (localStorage.getItem('tts_api_key_gemini') || '').trim();
+  });
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const dedicatedSttGroqKey = getStoredTranscriberKey('groq');
+  const dedicatedSttGeminiKey = getStoredTranscriberKey('gemini');
   const activeGroqTtsKey = getStoredTtsApiKey('groq');
+  const activeGeminiTtsKey = getStoredTtsApiKey('gemini');
 
-  const handleSelectProvider = (nextProvider: 'groq' | 'free') => {
+  const handleSelectProvider = (nextProvider: 'groq' | 'gemini' | 'free') => {
     setTtsProvider(nextProvider);
     setStoredTtsProvider(nextProvider);
     setTestResult(null);
@@ -114,41 +120,52 @@ export const VoiceAndSpeechSection: React.FC = () => {
         <button
           type="button"
           onClick={() => handleSelectProvider('groq')}
-          className={`flex-1 py-1.5 px-3 font-semibold rounded-md transition-colors cursor-pointer ${
+          className={`flex-1 py-1.5 px-2.5 font-semibold rounded-md transition-colors cursor-pointer ${
             ttsProvider === 'groq'
               ? 'bg-teal-700 text-white shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Groq Orpheus TTS (Uses STT Key)
+          Groq Orpheus (→ Gemini)
         </button>
         <button
           type="button"
-          onClick={() => handleSelectProvider('free')}
-          className={`flex-1 py-1.5 px-3 font-semibold rounded-md transition-colors cursor-pointer ${
-            ttsProvider !== 'groq'
+          onClick={() => handleSelectProvider('gemini')}
+          className={`flex-1 py-1.5 px-2.5 font-semibold rounded-md transition-colors cursor-pointer ${
+            ttsProvider === 'gemini'
               ? 'bg-teal-700 text-white shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Microsoft Edge Neural (Free)
+          Gemini AI Studio
+        </button>
+        <button
+          type="button"
+          onClick={() => handleSelectProvider('free')}
+          className={`flex-1 py-1.5 px-2.5 font-semibold rounded-md transition-colors cursor-pointer ${
+            ttsProvider !== 'groq' && ttsProvider !== 'gemini'
+              ? 'bg-teal-700 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Edge Neural (Free)
         </button>
       </div>
 
       {ttsProvider === 'groq' ? (
-        <div className="p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900 space-y-2">
+        <div className="p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900 space-y-2.5">
           <div className="flex items-center gap-1.5 font-bold text-teal-800">
             <Sparkles className="w-4 h-4 text-teal-600" />
-            Voice Engine: Groq Orpheus (canopylabs/orpheus-v1-english)
+            Voice Engine: Groq Orpheus → Gemini Fallback → Edge TTS
           </div>
           <p className="text-[11px] text-teal-700 font-normal">
             {activeGroqTtsKey
               ? dedicatedSttGroqKey && !groqKeyOverride
-                ? 'Active: Using your dedicated Groq STT API key for Speaking and Listening TTS (isolated from question generation). Falls back to Edge TTS if unavailable.'
-                : 'Active: Using your dedicated Groq TTS API key (isolated from question generation). Falls back to Edge TTS if unavailable.'
-              : 'No dedicated Groq STT/TTS key found yet. Add your Groq key in Speech-to-Text above or below to enable Groq Orpheus TTS; Edge TTS will be used until a key is saved.'}
+                ? 'Primary: Reusing your dedicated Groq STT key for Speaking & Listening TTS (isolated from question generation).'
+                : 'Primary: Using your dedicated Groq TTS key (isolated from question generation).'
+              : 'No dedicated Groq STT/TTS key found yet. Add one in Speech-to-Text above or below.'}
           </p>
-          <div className="flex gap-2 pt-1">
+          <div className="flex gap-2">
             <input
               type="password"
               value={groqKeyOverride}
@@ -161,6 +178,72 @@ export const VoiceAndSpeechSection: React.FC = () => {
               onClick={() => {
                 setStoredTtsApiKey('groq', groqKeyOverride.trim());
                 setSavedNotice(groqKeyOverride.trim() ? 'Dedicated Groq TTS key saved!' : 'Cleared override; reusing Groq STT key.');
+                setTimeout(() => setSavedNotice(null), 2500);
+              }}
+              className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold transition cursor-pointer shrink-0"
+            >
+              Save
+            </button>
+          </div>
+
+          <div className="pt-2 border-t border-teal-200/70 space-y-1.5">
+            <label className="text-[11px] font-semibold text-teal-900 block">
+              Google AI Studio (Gemini) Fallback Key <span className="font-normal text-teal-700">(isolated from question generation)</span>
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={geminiTtsKeyInput}
+                onChange={(e) => setGeminiTtsKeyInput(e.target.value)}
+                placeholder={dedicatedSttGeminiKey ? 'Optional override (reusing dedicated Gemini STT key)' : 'AIzaSy... (Google AI Studio key for TTS fallback)'}
+                className="flex-1 text-xs font-mono border border-teal-300 rounded-lg px-2.5 py-1.5 bg-white focus:border-teal-600 outline-hidden"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setStoredTtsApiKey('gemini', geminiTtsKeyInput.trim());
+                  setSavedNotice(geminiTtsKeyInput.trim() ? 'Dedicated Gemini TTS fallback key saved!' : 'Cleared Gemini TTS fallback key.');
+                  setTimeout(() => setSavedNotice(null), 2500);
+                }}
+                className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold transition cursor-pointer shrink-0"
+              >
+                Save
+              </button>
+            </div>
+            <p className="text-[10px] text-teal-700">
+              {activeGeminiTtsKey
+                ? 'Fallback ready: If Groq returns any error, TTS automatically falls back to Google AI Studio Gemini before Edge TTS.'
+                : 'Optional: Add a Google AI Studio key so Groq errors fall back to Gemini TTS instead of Edge TTS.'}
+            </p>
+          </div>
+          {savedNotice && <div className="text-[11px] font-semibold text-teal-800">{savedNotice}</div>}
+        </div>
+      ) : ttsProvider === 'gemini' ? (
+        <div className="p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900 space-y-2">
+          <div className="flex items-center gap-1.5 font-bold text-teal-800">
+            <Sparkles className="w-4 h-4 text-teal-600" />
+            Voice Engine: Google AI Studio (Gemini TTS) → Edge Fallback
+          </div>
+          <p className="text-[11px] text-teal-700 font-normal">
+            {activeGeminiTtsKey
+              ? dedicatedSttGeminiKey && !geminiTtsKeyInput
+                ? 'Active: Reusing your dedicated Gemini STT key (isolated from question generation).'
+                : 'Active: Using your dedicated Google AI Studio TTS key (isolated from question generation).'
+              : 'Enter a Google AI Studio API key below to use Gemini TTS. Strictly secluded from question generation.'}
+          </p>
+          <div className="flex gap-2 pt-1">
+            <input
+              type="password"
+              value={geminiTtsKeyInput}
+              onChange={(e) => setGeminiTtsKeyInput(e.target.value)}
+              placeholder={dedicatedSttGeminiKey ? 'Optional override (reusing dedicated Gemini STT key)' : 'AIzaSy... (Dedicated Google AI Studio TTS key)'}
+              className="flex-1 text-xs font-mono border border-teal-300 rounded-lg px-2.5 py-1.5 bg-white focus:border-teal-600 outline-hidden"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setStoredTtsApiKey('gemini', geminiTtsKeyInput.trim());
+                setSavedNotice(geminiTtsKeyInput.trim() ? 'Dedicated Gemini TTS key saved!' : 'Cleared Gemini TTS key.');
                 setTimeout(() => setSavedNotice(null), 2500);
               }}
               className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold transition cursor-pointer shrink-0"
