@@ -482,30 +482,51 @@ export async function fetchCloudTtsAudio(
     // 3. Network fallback: fetch from /api/tts and store in audioBlobCache + IndexedDB
     try {
       const authHdrs = await getAuthHeaders();
-      const res = await fetch('/api/tts', {
-        method: 'POST',
-        headers: { ...getApiHeaders(), ...authHdrs },
-        body: JSON.stringify({
-          text: cleanChunk,
-          voice: lockedVoice,
-          voiceName: lockedVoice,
-          gender,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      let res: Response;
+      try {
+        res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { ...getApiHeaders(), ...authHdrs },
+          body: JSON.stringify({
+            text: cleanChunk,
+            voice: lockedVoice,
+            voiceName: lockedVoice,
+            gender,
+          }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
       const json = await res.json();
-      if (res.ok && json.success && json.audioBase64) {
+      if (res.ok && json.success && (json.audioBase64 || json.audioUrl)) {
         incrementTtsQuota();
         const engineName = json.modelUsed || 'Neural TTS';
-        const mimeType = json.mimeType || 'audio/mpeg';
-        const mp3Blob = base64ToAudioBlob(json.audioBase64, mimeType);
+        let mimeType = json.mimeType || 'audio/mpeg';
+        let base64Str: string = json.audioBase64 || '';
+        let mp3Blob: Blob;
+
+        if (base64Str) {
+          mp3Blob = base64ToAudioBlob(base64Str, mimeType);
+        } else {
+          const audioRes = await fetch(json.audioUrl);
+          if (!audioRes.ok) return null;
+          mp3Blob = await audioRes.blob();
+          mimeType = mp3Blob.type || mimeType;
+          base64Str = await blobToBase64String(mp3Blob);
+        }
+
         audioBlobCache.set(primaryKey, mp3Blob);
 
-        const { audioBuffer } = await decodeSpeech(json.audioBase64, mimeType);
+        const { audioBuffer } = await decodeSpeech(base64Str, mimeType);
         audioBufferMemoryCache.set(primaryKey, audioBuffer);
 
         await persistAudioClipToIdb(primaryKey, {
           blob: mp3Blob,
-          base64: json.audioBase64,
+          base64: base64Str,
           mimeType,
           engine: engineName,
           audioUrl: json.audioUrl,
@@ -515,7 +536,7 @@ export async function fetchCloudTtsAudio(
           audioBuffer,
           engine: engineName,
           audioUrl: json.audioUrl,
-          base64: json.audioBase64,
+          base64: base64Str,
           mimeType,
         };
       }
@@ -1923,7 +1944,95 @@ export async function requestMicrophoneAccess(): Promise<{ granted: boolean; err
   return { granted: true };
 }
 
-// Send recorded audio to Groq cloud STT if key configured, or 100% Zero-API local Whisper in-browser
+// Try all available Cloud STT APIs (Groq, Gemini, OpenAI) via /api/stt; returns null if all APIs fail
+async function transcribeAudioViaApi(
+  blob: Blob,
+  onProgress?: (status: string) => void
+): Promise<{
+  transcript: string;
+  words?: Array<{ word: string; start: number; end: number }>;
+  durationMs?: number;
+} | null> {
+  const { getStoredTranscriberProvider, getStoredTranscriberKey } = await import('./apiKey');
+  const transcriberProvider = getStoredTranscriberProvider();
+  const groqDedicatedKey = getStoredTranscriberKey('groq');
+  const geminiDedicatedKey = getStoredTranscriberKey('gemini');
+  const baseHeaders = getApiHeaders();
+
+  const headers: Record<string, string> = {
+    ...baseHeaders,
+    'Content-Type': 'application/json',
+  };
+  if (groqDedicatedKey) headers['x-groq-key'] = groqDedicatedKey;
+  if (geminiDedicatedKey) headers['x-gemini-audio-key'] = geminiDedicatedKey;
+  if (transcriberProvider === 'groq' || transcriberProvider === 'gemini') {
+    headers['x-stt-preferred'] = transcriberProvider;
+  }
+
+  const hasAnyKey = Boolean(
+    headers['x-groq-key'] ||
+      headers['x-gemini-audio-key'] ||
+      headers['x-gemini-api-key'] ||
+      headers['x-api-key-groq'] ||
+      headers['x-api-key-gemini'] ||
+      headers['x-api-key-openai'] ||
+      headers['x-api-key']
+  );
+  if (!hasAnyKey) {
+    // Still try /api/stt once in case the server has env keys configured, unless offline
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return null;
+    }
+  }
+
+  try {
+    onProgress?.('Transcribing via Cloud STT API...');
+    const base64 = await blobToBase64(blob);
+    let idToken = '';
+    try {
+      const { auth } = await import('../firebase');
+      if (auth.currentUser) {
+        idToken = await auth.currentUser.getIdToken();
+      }
+    } catch {}
+    if (idToken) {
+      headers['Authorization'] = `Bearer ${idToken}`;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 18000);
+    try {
+      const res = await fetch('/api/stt', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          audioBase64: base64,
+          mimeType: blob.type || 'audio/webm',
+        }),
+        signal: controller.signal,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
+        const rawTranscript = json.transcript || '';
+        const rawWords = json.words || [];
+        const { transcript, words } = filterWhisperHallucinations(rawTranscript, rawWords);
+        return {
+          transcript,
+          words,
+          durationMs: json.durationMs ?? (json.duration ? Math.round(Number(json.duration) * 1000) : undefined),
+        };
+      }
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  } catch (apiErr) {
+    console.warn('[transcribeAudioViaApi] Cloud STT API failed, falling back to local:', apiErr);
+  }
+
+  return null;
+}
+
+// Send recorded audio to Cloud STT APIs first (Groq / Gemini / OpenAI), falling back to local Whisper only if all APIs fail
 export async function transcribeAudioBlob(
   blob: Blob,
   onProgress?: (status: string) => void,
@@ -1939,91 +2048,12 @@ export async function transcribeAudioBlob(
     throw new Error('Audio recording exceeds 10 MB limit. Please record a shorter answer.');
   }
 
-  const { getStoredTranscriberProvider, getStoredTranscriberKey } = await import('./apiKey');
-  const transcriberProvider = getStoredTranscriberProvider();
-  const transcriberKey = getStoredTranscriberKey(transcriberProvider);
-
-  // STRICT ISOLATION: NEVER read or use general gemini_api_key or evaluation keys for audio STT!
-  if (transcriberProvider === 'groq' && transcriberKey) {
-    try {
-      onProgress?.('Transcribing via Groq Whisper Cloud...');
-      const base64 = await blobToBase64(blob);
-      let idToken = '';
-      try {
-        const { auth } = await import('../firebase');
-        if (auth.currentUser) {
-          idToken = await auth.currentUser.getIdToken();
-        }
-      } catch {}
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'x-groq-key': transcriberKey,
-      };
-      if (idToken) {
-        headers['Authorization'] = `Bearer ${idToken}`;
-      }
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-      const res = await fetch('/api/stt', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          audioBase64: base64,
-          mimeType: blob.type || 'audio/webm',
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      const json = await res.json();
-      if (res.ok && json.success) {
-        const rawTranscript = json.transcript || '';
-        const rawWords = json.words || [];
-        const { transcript, words } = filterWhisperHallucinations(rawTranscript, rawWords);
-
-        return {
-          transcript,
-          words,
-          durationMs: json.durationMs,
-        };
-      }
-    } catch (groqErr) {
-      console.warn('[transcribeAudioBlob] Groq STT failed or timed out, falling back to local Whisper worker:', groqErr);
-    }
-  } else if (transcriberProvider === 'gemini' && transcriberKey) {
-    try {
-      onProgress?.('Transcribing via Gemini Audio Transcriber API...');
-      const base64 = await blobToBase64(blob);
-      const res = await fetch('/api/transcribe', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-gemini-audio-key': transcriberKey,
-        },
-        body: JSON.stringify({
-          audioBase64: base64,
-          mimeType: blob.type || 'audio/webm',
-        }),
-      });
-      const json = await res.json();
-      if (res.ok && json.success) {
-        const rawTranscript = json.transcript || '';
-        const { transcript, words } = filterWhisperHallucinations(rawTranscript, []);
-        return {
-          transcript,
-          words,
-          durationMs: json.durationMs,
-        };
-      }
-    } catch (geminiAudioErr) {
-      console.warn('[transcribeAudioBlob] Gemini Audio STT failed, falling back to local Whisper worker:', geminiAudioErr);
-    }
+  const apiResult = await transcribeAudioViaApi(blob, onProgress);
+  if (apiResult) {
+    return apiResult;
   }
 
-  // 100% Zero-API In-Browser Whisper Fallback (Ideal for Brave browser on Linux)
+  // Fallback: 100% Zero-API In-Browser Whisper (only used when all API STT options fail or are unavailable)
   try {
     const { transcribeWithLocalWhisper } = await import('./localWhisperStt');
     const localRes = await transcribeWithLocalWhisper(blob, onProgress, targetSentence);
@@ -2061,7 +2091,74 @@ export interface VoiceSessionResult {
   fillerWordsList?: string[];
 }
 
+let prewarmedMicStream: MediaStream | null = null;
+let prewarmedMicPromise: Promise<MediaStream | null> | null = null;
+let prewarmedMicTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearPrewarmedMicStream(stopTracks = true) {
+  if (prewarmedMicTimer) {
+    clearTimeout(prewarmedMicTimer);
+    prewarmedMicTimer = null;
+  }
+  if (stopTracks && prewarmedMicStream) {
+    prewarmedMicStream.getTracks().forEach((t) => {
+      try { t.stop(); } catch {}
+    });
+  }
+  prewarmedMicStream = null;
+  prewarmedMicPromise = null;
+}
+
+export async function prewarmMicrophoneStream(): Promise<MediaStream | null> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return null;
+
+  if (prewarmedMicStream) {
+    const live = prewarmedMicStream.getAudioTracks().some((t) => t.readyState === 'live');
+    if (live) return prewarmedMicStream;
+    clearPrewarmedMicStream(true);
+  }
+
+  if (prewarmedMicPromise) return prewarmedMicPromise;
+
+  prewarmedMicPromise = (async () => {
+    try {
+      const permCheck = await requestMicrophoneAccess();
+      if (!permCheck.granted) return null;
+
+      const selectedDeviceId = getStoredMicDeviceId();
+      const speechConstraints: MediaStreamConstraints = {
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: false,
+          channelCount: 1,
+          sampleRate: 16000,
+          ...(selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : {}),
+        },
+      };
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(speechConstraints);
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+
+      prewarmedMicStream = stream;
+      if (prewarmedMicTimer) clearTimeout(prewarmedMicTimer);
+      prewarmedMicTimer = setTimeout(() => clearPrewarmedMicStream(true), 15000);
+      return stream;
+    } catch {
+      clearPrewarmedMicStream(false);
+      return null;
+    }
+  })();
+
+  return prewarmedMicPromise;
+}
+
 export interface VoiceSession {
+  prepare?: () => Promise<void>;
   start: () => Promise<void>;
   stop: () => Promise<VoiceSessionResult>;
   abort: () => void;
@@ -2143,11 +2240,174 @@ export function createVoiceSession(options: VoiceSessionOptions): VoiceSession {
     audioChunks = [];
   };
 
+  const prepareMicAndRecorder = async (): Promise<void> => {
+    if (activeStream) return;
+
+    // Check if a prewarmed stream is already open and live
+    let stream: MediaStream | null = null;
+    if (prewarmedMicStream || prewarmedMicPromise) {
+      const candidate = prewarmedMicStream || (await prewarmedMicPromise);
+      if (candidate && candidate.getAudioTracks().some((t) => t.readyState === 'live')) {
+        stream = candidate;
+        clearPrewarmedMicStream(false);
+      } else {
+        clearPrewarmedMicStream(true);
+      }
+    }
+
+    if (!stream) {
+      const permCheck = await requestMicrophoneAccess();
+      if (!permCheck.granted) {
+        options.onStatusChange?.('error', permCheck.error);
+        throw new Error(permCheck.error);
+      }
+
+      const selectedDeviceId = getStoredMicDeviceId();
+      const speechConstraints: MediaStreamConstraints = {
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: false, // Prevents boosting distant background voices/noise when using earphones
+          channelCount: 1,
+          sampleRate: 16000,
+          ...(selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : {}),
+        },
+      };
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(speechConstraints);
+      } catch (firstErr: any) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (secondErr: any) {
+          const errorMsg = mapMicrophoneError(secondErr || firstErr);
+          options.onStatusChange?.('error', errorMsg);
+          throw new Error(errorMsg);
+        }
+      }
+    }
+
+    activeStream = stream;
+
+    // Monitor if device is unplugged mid-recording
+    const audioTrack = stream.getAudioTracks()[0];
+    if (audioTrack) {
+      audioTrack.onended = () => {
+        if (isRecordingState) {
+          isDeviceUnplugged = true;
+          console.warn('[Audio] Microphone device disconnected mid-recording');
+          options.onDeviceDisconnected?.('Microphone was disconnected. Keeping audio recorded so far.');
+        }
+      };
+    }
+
+    // Setup AnalyserNode for live level meter & silence detection
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        audioContext = new AudioCtx();
+        if (audioContext.state === 'suspended') {
+          try {
+            await audioContext.resume();
+          } catch {}
+        }
+
+        if (typeof window !== 'undefined') {
+          window.addEventListener('click', tryResumeContext, { once: true });
+          window.addEventListener('keydown', tryResumeContext, { once: true });
+        }
+
+        audioContextAlwaysRunning = audioContext.state === 'running';
+        audioContext.onstatechange = () => {
+          if (!audioContext || audioContext.state !== 'running') {
+            audioContextAlwaysRunning = false;
+          }
+        };
+
+        analyserNode = audioContext.createAnalyser();
+        analyserNode.fftSize = 256;
+        mediaStreamSource = audioContext.createMediaStreamSource(stream);
+        mediaStreamSource.connect(analyserNode);
+
+        const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+        meterInterval = setInterval(() => {
+          if (!isRecordingState || !analyserNode) return;
+
+          if (!audioContext || audioContext.state !== 'running') {
+            audioContextAlwaysRunning = false;
+          }
+
+          analyserNode.getByteFrequencyData(dataArray);
+          const lvl = calculateAudioLevel(dataArray);
+          options.onAudioLevel?.(lvl);
+
+          if (waitingForVoice && lvl > (options.autoStartThreshold || 0)) {
+            waitingForVoice = false;
+            if (mediaRecorder && mediaRecorder.state === 'inactive') {
+              try {
+                mediaRecorder.start(100);
+              } catch {}
+            }
+            recordingStartTime = Date.now();
+            isRecordingState = true;
+            options.onStatusChange?.('listening');
+          }
+
+          volumeSamples++;
+          totalVolume += lvl;
+          if (lvl > maxVolume) maxVolume = lvl;
+
+          const elapsed = Date.now() - recordingStartTime;
+          if (elapsed >= 3000 && elapsed <= 3800 && !quietWarningFired) {
+            if (audioContextAlwaysRunning && audioContext?.state === 'running') {
+              quietWarningFired = true;
+              const avgFirst3 = totalVolume / Math.max(1, volumeSamples);
+              if (avgFirst3 < 3 && maxVolume < 5) {
+                options.onQuietWarning?.("We can't hear you. Check your microphone or speak closer to it.");
+              }
+            }
+          }
+        }, 60);
+      }
+    } catch (e) {
+      audioContextAlwaysRunning = false;
+      console.warn('[Audio] AnalyserNode setup notice:', e);
+    }
+
+    const mimeTypes = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/mp4',
+      'audio/ogg;codecs=opus',
+    ];
+    const supportedType = mimeTypes.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
+
+    try {
+      mediaRecorder = supportedType
+        ? new MediaRecorder(stream, { mimeType: supportedType, audioBitsPerSecond: 24000 })
+        : new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          audioChunks.push(e.data);
+        }
+      };
+    } catch {
+      mediaRecorder = null;
+    }
+  };
+
   return {
     isRecording: () => isRecordingState,
 
+    prepare: async () => {
+      await prepareMicAndRecorder();
+    },
+
     start: async () => {
-      cleanupAll();
+      if (!activeStream) {
+        cleanupAll();
+      }
       accumulatedTranscript = '';
       audioChunks = [];
       maxVolume = 0;
@@ -2163,152 +2423,13 @@ export function createVoiceSession(options: VoiceSessionOptions): VoiceSession {
         await new Promise((r) => setTimeout(r, 120));
       }
 
-      // Check mic access first without opening a throwaway stream
-      const permCheck = await requestMicrophoneAccess();
-      if (!permCheck.granted) {
-        options.onStatusChange?.('error', permCheck.error);
-        throw new Error(permCheck.error);
-      }
-
       try {
-        const selectedDeviceId = getStoredMicDeviceId();
-        const speechConstraints: MediaStreamConstraints = {
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: false, // Prevents boosting distant background voices/noise when using earphones
-            channelCount: 1,
-            sampleRate: 16000,
-            ...(selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : {}),
-          },
-        };
-
-        // Open microphone once directly in session start
-        let stream: MediaStream;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia(speechConstraints);
-        } catch (firstErr: any) {
-          // If browser rejects constraints or device changed, retry with { audio: true }
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          } catch (secondErr: any) {
-            const errorMsg = mapMicrophoneError(secondErr || firstErr);
-            options.onStatusChange?.('error', errorMsg);
-            throw new Error(errorMsg);
-          }
-        }
-
-        activeStream = stream;
-
-        // Monitor if device is unplugged mid-recording
-        const audioTrack = stream.getAudioTracks()[0];
-        if (audioTrack) {
-          audioTrack.onended = () => {
-            if (isRecordingState) {
-              isDeviceUnplugged = true;
-              console.warn('[Audio] Microphone device disconnected mid-recording');
-              options.onDeviceDisconnected?.('Microphone was disconnected. Keeping audio recorded so far.');
-            }
-          };
-        }
-
-        // Setup AnalyserNode for live level meter & silence detection
-        try {
-          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-          if (AudioCtx) {
-            audioContext = new AudioCtx();
-            // Resume immediately after creating AudioContext
-            if (audioContext.state === 'suspended') {
-              try {
-                await audioContext.resume();
-              } catch {}
-            }
-
-            // Also attach interaction resume handler if still suspended
-            if (typeof window !== 'undefined') {
-              window.addEventListener('click', tryResumeContext, { once: true });
-              window.addEventListener('keydown', tryResumeContext, { once: true });
-            }
-
-            audioContextAlwaysRunning = audioContext.state === 'running';
-            audioContext.onstatechange = () => {
-              if (!audioContext || audioContext.state !== 'running') {
-                audioContextAlwaysRunning = false;
-              }
-            };
-
-            analyserNode = audioContext.createAnalyser();
-            analyserNode.fftSize = 256;
-            mediaStreamSource = audioContext.createMediaStreamSource(stream);
-            mediaStreamSource.connect(analyserNode);
-
-            const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
-            meterInterval = setInterval(() => {
-              if (!isRecordingState || !analyserNode) return;
-
-              if (!audioContext || audioContext.state !== 'running') {
-                audioContextAlwaysRunning = false;
-              }
-
-              analyserNode.getByteFrequencyData(dataArray);
-              const lvl = calculateAudioLevel(dataArray);
-              options.onAudioLevel?.(lvl);
-
-              if (waitingForVoice && lvl > (options.autoStartThreshold || 0)) {
-                waitingForVoice = false;
-                startRecording();
-              }
-
-              volumeSamples++;
-              totalVolume += lvl;
-              if (lvl > maxVolume) maxVolume = lvl;
-
-              // Only trust analyser for "We can't hear you" if audioContext was running the whole time
-              const elapsed = Date.now() - recordingStartTime;
-              if (elapsed >= 3000 && elapsed <= 3800 && !quietWarningFired) {
-                if (audioContextAlwaysRunning && audioContext?.state === 'running') {
-                  quietWarningFired = true;
-                  const avgFirst3 = totalVolume / Math.max(1, volumeSamples);
-                  if (avgFirst3 < 3 && maxVolume < 5) {
-                    options.onQuietWarning?.("We can't hear you. Check your microphone or speak closer to it.");
-                  }
-                }
-              }
-            }, 60);
-          }
-        } catch (e) {
-          audioContextAlwaysRunning = false;
-          console.warn('[Audio] AnalyserNode setup notice:', e);
-        }
-
-        // Pick best supported MIME type in order:
-        // audio/webm;codecs=opus, audio/webm, audio/mp4 (Safari), audio/ogg;codecs=opus
-        const mimeTypes = [
-          'audio/webm;codecs=opus',
-          'audio/webm',
-          'audio/mp4',
-          'audio/ogg;codecs=opus',
-        ];
-        const supportedType = mimeTypes.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
-
-        try {
-          mediaRecorder = supportedType
-            ? new MediaRecorder(stream, { mimeType: supportedType, audioBitsPerSecond: 24000 })
-            : new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
-
-          mediaRecorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) {
-              audioChunks.push(e.data);
-            }
-          };
-        } catch {
-          mediaRecorder = null;
-        }
+        await prepareMicAndRecorder();
 
         const startRecording = () => {
           if (mediaRecorder && mediaRecorder.state === 'inactive') {
             try {
-              mediaRecorder.start(250);
+              mediaRecorder.start(100);
             } catch {}
           }
           recordingStartTime = Date.now();
@@ -2451,21 +2572,38 @@ export function createVoiceSession(options: VoiceSessionOptions): VoiceSession {
         return { transcript: '', audioBlob: finalAudioBlob, isSilent: true };
       }
 
-      // If we have live transcript from Web Speech, return immediately
-      if (liveTranscript.length > 0) {
-        console.log(`[Audio Timing] stop -> transcript: ${Date.now() - stopRequestedTime}ms (via Web Speech)`);
-        options.onStatusChange?.('idle');
-        return { transcript: liveTranscript, audioBlob: finalAudioBlob };
-      }
-
-      // Fallback: If Web Speech produced no text, use Whisper / STT transcription
+      // Try Cloud STT APIs first when a non-silent audio blob is available; fall back to local Web Speech or Local Whisper only if all APIs fail
       if (finalAudioBlob && (finalAudioBlob as Blob).size > 150) {
         options.onStatusChange?.('processing');
         try {
-          const { transcript: aiTranscribed, durationMs, metrics } = await transcribeAudioBlob(finalAudioBlob);
-          const { transcript: filteredAi } = filterWhisperHallucinations(aiTranscribed || '', []);
-          const cleaned = filteredAi.trim() || liveTranscript;
-          console.log(`[Audio Timing] stop -> transcript: ${Date.now() - stopRequestedTime}ms (via STT, model duration: ${durationMs || 'N/A'}ms)`);
+          const apiRes = await transcribeAudioViaApi(finalAudioBlob);
+          if (apiRes) {
+            const { transcript: filteredApi } = filterWhisperHallucinations(apiRes.transcript || '', []);
+            const cleaned = filteredApi.trim() || liveTranscript;
+            console.log(`[Audio Timing] stop -> transcript: ${Date.now() - stopRequestedTime}ms (via Cloud STT API)`);
+            if (cleaned) {
+              options.onTranscriptUpdate?.(cleaned);
+            }
+            options.onStatusChange?.('idle');
+            return {
+              transcript: cleaned,
+              audioBlob: finalAudioBlob,
+              durationMs: apiRes.durationMs,
+            };
+          }
+
+          // All cloud STT APIs failed or unavailable: use local Web Speech if available, else Local Whisper
+          if (liveTranscript.length > 0) {
+            console.log(`[Audio Timing] stop -> transcript: ${Date.now() - stopRequestedTime}ms (fallback to Web Speech)`);
+            options.onStatusChange?.('idle');
+            return { transcript: liveTranscript, audioBlob: finalAudioBlob };
+          }
+
+          const { transcribeWithLocalWhisper } = await import('./localWhisperStt');
+          const localRes = await transcribeWithLocalWhisper(finalAudioBlob);
+          const { transcript: filteredLocal } = filterWhisperHallucinations(localRes.transcript || '', []);
+          const cleaned = filteredLocal.trim() || liveTranscript;
+          console.log(`[Audio Timing] stop -> transcript: ${Date.now() - stopRequestedTime}ms (fallback to Local Whisper, duration: ${localRes.durationMs || 'N/A'}ms)`);
           if (cleaned) {
             options.onTranscriptUpdate?.(cleaned);
           }
@@ -2473,10 +2611,10 @@ export function createVoiceSession(options: VoiceSessionOptions): VoiceSession {
           return {
             transcript: cleaned,
             audioBlob: finalAudioBlob,
-            durationMs,
-            metrics,
-            fillerWordsCount: metrics?.fillerCount ?? 0,
-            fillerWordsList: metrics?.fillerWords ?? [],
+            durationMs: localRes.durationMs,
+            metrics: localRes.metrics,
+            fillerWordsCount: localRes.metrics?.fillerCount ?? 0,
+            fillerWordsList: localRes.metrics?.fillerWords ?? [],
           };
         } catch (err: any) {
           console.warn('[Audio] AI speech transcription fallback error:', err);

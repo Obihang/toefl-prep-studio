@@ -18,6 +18,7 @@ import {
   VoiceSession,
   playChime,
   playRecordingBeep,
+  prewarmMicrophoneStream,
   transcribeAudioBlob,
   prefetchSpeechAudio,
   stripSpeakerAndFormatting,
@@ -354,6 +355,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
               setActiveAudioIdx(null);
               setLoadingAudioIdx(null);
               if (autoStartRef.current && viewModeRef.current === 'practice') {
+                void prewarmMicrophoneStream();
                 await playRecordingBeep();
                 if (
                   playbackSessionIdRef.current === currentSession &&

@@ -188,8 +188,11 @@ export function Speaking({
     });
     session.current = mic;
     try {
-      await playRecordingBeep();
-      if (session.current !== mic) return;
+      await Promise.all([mic.prepare?.(), playRecordingBeep()]);
+      if (session.current !== mic) {
+        mic.abort();
+        return;
+      }
       await mic.start();
       if (session.current !== mic) {
         mic.abort();

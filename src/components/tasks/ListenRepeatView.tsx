@@ -9,7 +9,7 @@ import { ListenRepeatTask } from '../../data/curatedQuestions';
 import { Volume2, Mic, MicOff, Check, RefreshCw, ArrowRight, AlertCircle, Loader2, Headphones, Pause, RotateCcw, Play, ChevronDown, ChevronUp, MoreHorizontal } from 'lucide-react';
 import { OfflineTranscriberModal } from '../shared/OfflineTranscriberModal';
 import { checkModelCachedStatus, getWhisperModelChoice } from '../../utils/localWhisperStt';
-import { stripPauseMarkers, speakWithCloudTTS, chunkTextForTTS, fetchCloudTtsAudio, stopSpeaking, createVoiceSession, VoiceSession, calculateSentenceMatch, transcribeAudioBlob, prefetchSpeechAudio, stripSpeakerAndFormatting, pickRandomVoice, inferGenderFromSpeaker, playRecordingBeep } from '../../utils/audioSpeech';
+import { stripPauseMarkers, speakWithCloudTTS, chunkTextForTTS, fetchCloudTtsAudio, stopSpeaking, createVoiceSession, VoiceSession, calculateSentenceMatch, transcribeAudioBlob, prefetchSpeechAudio, stripSpeakerAndFormatting, pickRandomVoice, inferGenderFromSpeaker, playRecordingBeep, prewarmMicrophoneStream } from '../../utils/audioSpeech';
 import { filterWhisperHallucinations, detectFillerWords } from '../../utils/audio/fluencyMetrics';
 import { SpeakingMetrics, calculateSpeakingMetrics } from '../../utils/speakingMetrics';
 import { convertToScaledScore, convertScaledToBand6, savePracticeRecord } from '../../utils/scoreTracker';
@@ -315,6 +315,7 @@ export const ListenRepeatView: React.FC<Props> = ({
               autoStartRef.current &&
               viewModeRef.current === 'practice'
             ) {
+              void prewarmMicrophoneStream();
               await playRecordingBeep();
               if (
                 playbackSessionIdRef.current === currentSession &&
@@ -382,6 +383,7 @@ export const ListenRepeatView: React.FC<Props> = ({
               setActiveAudioIdx(null);
               setLoadingAudioIdx(null);
               if (autoStartRef.current && viewModeRef.current === 'practice') {
+                void prewarmMicrophoneStream();
                 await playRecordingBeep();
                 if (
                   playbackSessionIdRef.current === currentSession &&
@@ -602,7 +604,7 @@ export const ListenRepeatView: React.FC<Props> = ({
       const next = [...prev];
       next[index] = {
         userInput: '',
-        isRecording: true,
+        isRecording: false,
         checked: false,
         scorePercent: undefined,
         bandScore: undefined,
@@ -629,6 +631,11 @@ export const ListenRepeatView: React.FC<Props> = ({
       onStatusChange: (status, errorMsg) => {
         if (status === 'listening' || status === 'waiting_for_voice') {
           setMicStatus('listening');
+          setStates((prev) => {
+            const next = [...prev];
+            if (next[index]) next[index] = { ...next[index], isRecording: true };
+            return next;
+          });
         } else if (status === 'processing') {
           setMicStatus('transcribing');
         } else if (status === 'idle') {

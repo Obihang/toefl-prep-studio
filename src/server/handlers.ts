@@ -2,6 +2,7 @@ import { reviewEndpoint } from './questionReview';
 import type { Request as ExpressReq, Response as ExpressRes } from 'express';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { head, put } from '@vercel/blob';
+import { GoogleGenAI } from '@google/genai';
 import { getApiConfig } from './apiConfig';
 import { handleGenerateTask, handleTestApiKey, handleSynthesizeSpeech, synthesizeGeminiTts } from './geminiHandler';
 import { handleEvaluateResponse } from './evaluationHandler';
@@ -364,12 +365,33 @@ export async function handleEvaluateResponseEndpoint(req: Req, res: Res) {
 
 export async function handleSttEndpoint(req: Req, res: Res) {
   const apiConfig = getApiConfig(req.headers, req.body);
-  const groqKey = (req.headers['x-groq-key'] as string) || (apiConfig.provider === 'groq' ? apiConfig.apiKey : '');
+  const groqKey = (
+    (req.headers['x-groq-key'] as string) ||
+    (req.headers['x-api-key-groq'] as string) ||
+    (apiConfig.provider === 'groq' ? apiConfig.apiKey : '') ||
+    process.env.GROQ_API_KEY ||
+    ''
+  ).trim();
+  const geminiKey = (
+    (req.headers['x-gemini-audio-key'] as string) ||
+    (req.headers['x-gemini-api-key'] as string) ||
+    (req.headers['x-api-key-gemini'] as string) ||
+    (apiConfig.provider === 'gemini' ? apiConfig.apiKey : '') ||
+    process.env.GEMINI_API_KEY ||
+    ''
+  ).trim();
+  const openaiKey = (
+    (req.headers['x-openai-key'] as string) ||
+    (req.headers['x-api-key-openai'] as string) ||
+    (apiConfig.provider === 'openai' ? apiConfig.apiKey : '') ||
+    process.env.OPENAI_API_KEY ||
+    ''
+  ).trim();
 
-  if (!groqKey || !groqKey.trim()) {
+  if (!groqKey && !geminiKey && !openaiKey) {
     return res.status(400).json({
       success: false,
-      error: 'Groq API key required for Whisper speech-to-text. Paste your Groq key in Dashboard > Settings.',
+      error: 'No cloud STT API key available (Groq, Gemini, or OpenAI). Falling back to local transcription.',
     });
   }
 
@@ -386,65 +408,176 @@ export async function handleSttEndpoint(req: Req, res: Res) {
     }
 
     const buffer = Buffer.from(audioBase64, 'base64');
-    const ext = mimeType.includes('wav') ? 'wav' : mimeType.includes('ogg') ? 'ogg' : 'webm';
-    const fileBlob = new Blob([buffer], { type: mimeType });
+    const cleanMime = String(mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm';
+    const ext = cleanMime.includes('wav')
+      ? 'wav'
+      : cleanMime.includes('ogg')
+      ? 'ogg'
+      : cleanMime.includes('mp4') || cleanMime.includes('m4a')
+      ? 'mp4'
+      : 'webm';
+    const fileBlob = new Blob([buffer], { type: cleanMime });
 
-    const formData = new FormData();
-    formData.append('file', fileBlob, `recording.${ext}`);
-    formData.append('model', STT_MODEL);
-    formData.append('language', 'en');
-    formData.append('temperature', '0');
-    formData.append('response_format', 'verbose_json');
-    formData.append('timestamp_granularities[]', 'word');
+    const preferredHeader = String(req.headers['x-stt-preferred'] || '').trim().toLowerCase();
+    const defaultOrder: Array<'groq' | 'gemini' | 'openai'> =
+      preferredHeader === 'gemini' || (req.headers['x-gemini-audio-key'] && !req.headers['x-groq-key'])
+        ? ['gemini', 'groq', 'openai']
+        : preferredHeader === 'openai'
+        ? ['openai', 'groq', 'gemini']
+        : ['groq', 'gemini', 'openai'];
 
-    if (prompt && typeof prompt === 'string') {
-      formData.append('prompt', prompt.trim());
-    }
+    const errors: string[] = [];
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25000);
+    for (const provider of defaultOrder) {
+      if (provider === 'groq' && groqKey) {
+        const formData = new FormData();
+        formData.append('file', fileBlob, `recording.${ext}`);
+        formData.append('model', STT_MODEL);
+        formData.append('language', 'en');
+        formData.append('temperature', '0');
+        formData.append('response_format', 'verbose_json');
+        formData.append('timestamp_granularities[]', 'word');
+        if (prompt && typeof prompt === 'string') {
+          formData.append('prompt', prompt.trim());
+        }
 
-    try {
-      const groqRes = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${groqKey.trim()}`,
-        },
-        body: formData,
-        signal: controller.signal,
-      });
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 20000);
+        try {
+          const groqRes = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${groqKey}` },
+            body: formData,
+            signal: controller.signal,
+          });
+          if (groqRes.ok) {
+            const data: any = await groqRes.json();
+            const rawWords = Array.isArray(data.words)
+              ? data.words.map((w: any) => ({
+                  word: String(w.word || '').trim(),
+                  start: Number(w.start || 0),
+                  end: Number(w.end || 0),
+                }))
+              : [];
+            const rawTranscript = String(data.text || '').trim();
+            const { transcript, words } = filterWhisperHallucinations(rawTranscript, rawWords);
+            return res.status(200).json({
+              success: true,
+              transcript,
+              words,
+              duration: Number(data.duration || 0),
+              modelUsed: `Groq ${STT_MODEL}`,
+            });
+          }
+          const errText = await groqRes.text().catch(() => '');
+          errors.push(`Groq (${groqRes.status}): ${redactSensitiveInfo(errText.slice(0, 160))}`);
+        } catch (err: any) {
+          errors.push(`Groq: ${redactSensitiveInfo(err?.message || 'failed')}`);
+        } finally {
+          clearTimeout(timeout);
+        }
+      } else if (provider === 'gemini' && geminiKey) {
+        try {
+          const ai = new GoogleGenAI({
+            apiKey: geminiKey,
+            httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+          });
+          const geminiModels = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+          let geminiDone = false;
+          for (const model of geminiModels) {
+            try {
+              const response = await ai.models.generateContent({
+                model,
+                contents: [
+                  {
+                    role: 'user',
+                    parts: [
+                      {
+                        inlineData: {
+                          data: audioBase64,
+                          mimeType: cleanMime,
+                        },
+                      },
+                      {
+                        text:
+                          'Transcribe the spoken English audio verbatim. Output ONLY the exact transcript text with normal punctuation, or an empty string if there is no intelligible speech. Do not add commentary or speaker labels.',
+                      },
+                    ],
+                  },
+                ],
+              });
+              const rawTranscript = String(response?.text || '').trim();
+              const { transcript, words } = filterWhisperHallucinations(rawTranscript, []);
+              geminiDone = true;
+              return res.status(200).json({
+                success: true,
+                transcript,
+                words,
+                duration: 0,
+                modelUsed: `Gemini ${model}`,
+              });
+            } catch (mErr: any) {
+              errors.push(`Gemini ${model}: ${redactSensitiveInfo(mErr?.message || 'failed')}`);
+            }
+          }
+          if (geminiDone) break;
+        } catch (err: any) {
+          errors.push(`Gemini: ${redactSensitiveInfo(err?.message || 'failed')}`);
+        }
+      } else if (provider === 'openai' && openaiKey) {
+        const formData = new FormData();
+        formData.append('file', fileBlob, `recording.${ext}`);
+        formData.append('model', 'whisper-1');
+        formData.append('language', 'en');
+        formData.append('temperature', '0');
+        formData.append('response_format', 'verbose_json');
+        formData.append('timestamp_granularities[]', 'word');
+        if (prompt && typeof prompt === 'string') {
+          formData.append('prompt', prompt.trim());
+        }
 
-      if (!groqRes.ok) {
-        const errText = await groqRes.text();
-        console.error('Groq Whisper STT error:', redactSensitiveInfo(errText));
-        return res.status(groqRes.status).json({
-          success: false,
-          error: redactSensitiveInfo(`Groq Whisper STT error (${groqRes.status}): ${errText}`),
-        });
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 20000);
+        try {
+          const openaiRes = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${openaiKey}` },
+            body: formData,
+            signal: controller.signal,
+          });
+          if (openaiRes.ok) {
+            const data: any = await openaiRes.json();
+            const rawWords = Array.isArray(data.words)
+              ? data.words.map((w: any) => ({
+                  word: String(w.word || '').trim(),
+                  start: Number(w.start || 0),
+                  end: Number(w.end || 0),
+                }))
+              : [];
+            const rawTranscript = String(data.text || '').trim();
+            const { transcript, words } = filterWhisperHallucinations(rawTranscript, rawWords);
+            return res.status(200).json({
+              success: true,
+              transcript,
+              words,
+              duration: Number(data.duration || 0),
+              modelUsed: 'OpenAI whisper-1',
+            });
+          }
+          const errText = await openaiRes.text().catch(() => '');
+          errors.push(`OpenAI (${openaiRes.status}): ${redactSensitiveInfo(errText.slice(0, 160))}`);
+        } catch (err: any) {
+          errors.push(`OpenAI: ${redactSensitiveInfo(err?.message || 'failed')}`);
+        } finally {
+          clearTimeout(timeout);
+        }
       }
-
-      const data: any = await groqRes.json();
-      const rawWords = Array.isArray(data.words)
-        ? data.words.map((w: any) => ({
-            word: String(w.word || '').trim(),
-            start: Number(w.start || 0),
-            end: Number(w.end || 0),
-          }))
-        : [];
-
-      const rawTranscript = String(data.text || '').trim();
-      const { transcript, words } = filterWhisperHallucinations(rawTranscript, rawWords);
-
-      return res.status(200).json({
-        success: true,
-        transcript,
-        words,
-        duration: Number(data.duration || 0),
-        modelUsed: `Groq ${STT_MODEL}`,
-      });
-    } finally {
-      clearTimeout(timeout);
     }
+
+    return res.status(502).json({
+      success: false,
+      error: errors.join(' | ') || 'All cloud STT providers failed.',
+    });
   } catch (error: any) {
     console.error('STT endpoint error:', redactSensitiveInfo(error));
     const msg = redactSensitiveInfo(error?.message || 'Speech-to-text processing failed');
