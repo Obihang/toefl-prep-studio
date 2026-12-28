@@ -375,7 +375,9 @@ export function chunkTextForTTS(
 }
 
 export function getCanonicalTtsCacheKey(voiceId: string, cleanChunk: string): string {
-  return `cache_v5_${voiceId || 'default'}_${cleanChunk}`;
+  const ttsProvider = getStoredTtsProvider();
+  const engineTag = ttsProvider && ttsProvider !== 'free' ? `${ttsProvider}_` : '';
+  return `cache_v5_${engineTag}${voiceId || 'default'}_${cleanChunk}`;
 }
 
 /**

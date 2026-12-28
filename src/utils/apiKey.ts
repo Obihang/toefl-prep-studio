@@ -352,11 +352,17 @@ export function setStoredAudio8Url(url: string): void {
 
 export function getStoredTtsProvider(): string {
   if (typeof localStorage === 'undefined') return 'free';
-  return (
+  const explicit = (
     localStorage.getItem('tts_provider') ||
     localStorage.getItem('toefl_tts_provider') ||
-    'free'
+    ''
   ).trim();
+  if (explicit) return explicit;
+  // Auto-use dedicated Groq STT key for TTS when configured (isolated from generation keys)
+  if ((localStorage.getItem('transcriber_groq_api_key') || '').trim()) {
+    return 'groq';
+  }
+  return 'free';
 }
 
 export function setStoredTtsProvider(provider: string): void {
@@ -371,6 +377,10 @@ export function getStoredTtsApiKey(provider: string): string {
   const specificKey = (localStorage.getItem(`tts_api_key_${provider}`) || localStorage.getItem('tts_api_key') || '').trim();
   if (specificKey) return specificKey;
 
+  if (provider === 'groq') {
+    // Reuse dedicated Groq STT key; never touch question-generation keys
+    return (localStorage.getItem('transcriber_groq_api_key') || '').trim();
+  }
   if (provider === 'gemini') {
     return (localStorage.getItem('toefl_key_gemini') || localStorage.getItem('toefl_gemini_api_key') || '').trim();
   }

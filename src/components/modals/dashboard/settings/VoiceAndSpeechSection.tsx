@@ -1,12 +1,37 @@
 import React, { useState } from 'react';
-import { Volume2, CheckCircle2, Play, AlertCircle } from 'lucide-react';
+import { Volume2, CheckCircle2, Play, AlertCircle, Sparkles } from 'lucide-react';
 import { stopSpeaking } from '../../../../utils/audioSpeech';
+import {
+  getApiHeaders,
+  getAuthHeaders,
+  getStoredTranscriberKey,
+  getStoredTtsApiKey,
+  getStoredTtsProvider,
+  setStoredTtsApiKey,
+  setStoredTtsProvider,
+} from '../../../../utils/apiKey';
 
 export const VoiceAndSpeechSection: React.FC = () => {
   const [isTesting, setIsTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string; warning?: string } | null>(null);
   const [ttsTestError, setTtsTestError] = useState<string | null>(null);
   const [isMale, setIsMale] = useState(false);
+  const [ttsProvider, setTtsProvider] = useState<string>(() => getStoredTtsProvider());
+  const [groqKeyOverride, setGroqKeyOverride] = useState<string>(() => {
+    if (typeof localStorage === 'undefined') return '';
+    return (localStorage.getItem('tts_api_key_groq') || '').trim();
+  });
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  const dedicatedSttGroqKey = getStoredTranscriberKey('groq');
+  const activeGroqTtsKey = getStoredTtsApiKey('groq');
+
+  const handleSelectProvider = (nextProvider: 'groq' | 'free') => {
+    setTtsProvider(nextProvider);
+    setStoredTtsProvider(nextProvider);
+    setTestResult(null);
+    setTtsTestError(null);
+  };
 
   const handleTestTts = async () => {
     stopSpeaking();
@@ -16,15 +41,21 @@ export const VoiceAndSpeechSection: React.FC = () => {
 
     const testSpeaker = isMale ? 'Marcus (Male)' : 'Victoria (Female)';
     const testText = isMale
-      ? 'Marcus (Male): This is a test of the Edge Neural voice engine.'
-      : 'Victoria (Female): This is a test of the Edge Neural voice engine.';
+      ? 'Marcus (Male): This is a test of the TOEFL speech synthesis engine.'
+      : 'Victoria (Female): This is a test of the TOEFL speech synthesis engine.';
     const voiceName = isMale ? 'en-US-GuyNeural' : 'en-US-AriaNeural';
     const startTime = Date.now();
 
     try {
+      const authHdrs = await getAuthHeaders();
       const res = await fetch('/api/tts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          ...getApiHeaders(),
+          ...authHdrs,
+          'Content-Type': 'application/json',
+          'x-tts-test': 'true',
+        },
         body: JSON.stringify({
           text: testText,
           voiceName,
@@ -53,7 +84,8 @@ export const VoiceAndSpeechSection: React.FC = () => {
 
       setTestResult({
         success: true,
-        message: `Playing (${Date.now() - startTime}ms) via Edge TTS`,
+        message: `Playing (${Date.now() - startTime}ms) via ${data.modelUsed || 'TTS'}`,
+        warning: data.fallbackReason ? `Fell back to Edge TTS: ${data.fallbackReason}` : undefined,
       });
     } catch (err: any) {
       setTtsTestError(err?.message || 'Error testing voice synthesis.');
@@ -69,7 +101,7 @@ export const VoiceAndSpeechSection: React.FC = () => {
         <div>
           <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
             <Volume2 className="w-4 h-4 text-teal-700" />
-            Voice and Speech
+            Voice and Speech (Speaking &amp; Listening TTS)
           </h4>
         </div>
         <div className="flex gap-2">
@@ -78,15 +110,77 @@ export const VoiceAndSpeechSection: React.FC = () => {
         </div>
       </div>
 
-      <div className="p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900 space-y-1">
-        <div className="flex items-center gap-1.5 font-bold text-teal-800">
-          <CheckCircle2 className="w-4 h-4 text-teal-600" />
-          Voice Engine: Microsoft Edge Neural (100% Free & Unlimited)
-        </div>
-        <p className="text-[11px] text-teal-700 font-normal">
-          Uses high-fidelity neural streaming audio via Microsoft Edge. No API key required.
-        </p>
+      <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg text-xs">
+        <button
+          type="button"
+          onClick={() => handleSelectProvider('groq')}
+          className={`flex-1 py-1.5 px-3 font-semibold rounded-md transition-colors cursor-pointer ${
+            ttsProvider === 'groq'
+              ? 'bg-teal-700 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Groq Orpheus TTS (Uses STT Key)
+        </button>
+        <button
+          type="button"
+          onClick={() => handleSelectProvider('free')}
+          className={`flex-1 py-1.5 px-3 font-semibold rounded-md transition-colors cursor-pointer ${
+            ttsProvider !== 'groq'
+              ? 'bg-teal-700 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Microsoft Edge Neural (Free)
+        </button>
       </div>
+
+      {ttsProvider === 'groq' ? (
+        <div className="p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900 space-y-2">
+          <div className="flex items-center gap-1.5 font-bold text-teal-800">
+            <Sparkles className="w-4 h-4 text-teal-600" />
+            Voice Engine: Groq Orpheus (canopylabs/orpheus-v1-english)
+          </div>
+          <p className="text-[11px] text-teal-700 font-normal">
+            {activeGroqTtsKey
+              ? dedicatedSttGroqKey && !groqKeyOverride
+                ? 'Active: Using your dedicated Groq STT API key for Speaking and Listening TTS (isolated from question generation). Falls back to Edge TTS if unavailable.'
+                : 'Active: Using your dedicated Groq TTS API key (isolated from question generation). Falls back to Edge TTS if unavailable.'
+              : 'No dedicated Groq STT/TTS key found yet. Add your Groq key in Speech-to-Text above or below to enable Groq Orpheus TTS; Edge TTS will be used until a key is saved.'}
+          </p>
+          <div className="flex gap-2 pt-1">
+            <input
+              type="password"
+              value={groqKeyOverride}
+              onChange={(e) => setGroqKeyOverride(e.target.value)}
+              placeholder={dedicatedSttGroqKey ? 'Optional separate Groq TTS key (leave blank to reuse STT key)' : 'gsk_... (Dedicated Groq speech key)'}
+              className="flex-1 text-xs font-mono border border-teal-300 rounded-lg px-2.5 py-1.5 bg-white focus:border-teal-600 outline-hidden"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setStoredTtsApiKey('groq', groqKeyOverride.trim());
+                setSavedNotice(groqKeyOverride.trim() ? 'Dedicated Groq TTS key saved!' : 'Cleared override; reusing Groq STT key.');
+                setTimeout(() => setSavedNotice(null), 2500);
+              }}
+              className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold transition cursor-pointer shrink-0"
+            >
+              Save
+            </button>
+          </div>
+          {savedNotice && <div className="text-[11px] font-semibold text-teal-800">{savedNotice}</div>}
+        </div>
+      ) : (
+        <div className="p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900 space-y-1">
+          <div className="flex items-center gap-1.5 font-bold text-teal-800">
+            <CheckCircle2 className="w-4 h-4 text-teal-600" />
+            Voice Engine: Microsoft Edge Neural (100% Free &amp; Unlimited)
+          </div>
+          <p className="text-[11px] text-teal-700 font-normal">
+            Uses high-fidelity neural streaming audio via Microsoft Edge. No API key required.
+          </p>
+        </div>
+      )}
 
       <button
         onClick={handleTestTts}
@@ -97,7 +191,12 @@ export const VoiceAndSpeechSection: React.FC = () => {
         {isTesting ? 'Testing...' : 'Test Voice Synthesis'}
       </button>
 
-      {testResult && <div className="p-2 bg-green-50 text-green-700 rounded text-xs flex items-center gap-2"><CheckCircle2 className="w-4 h-4"/>{testResult.message}</div>}
+      {testResult && (
+        <div className="p-2 bg-green-50 text-green-700 rounded text-xs space-y-1">
+          <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0"/>{testResult.message}</div>
+          {testResult.warning && <div className="text-[11px] text-amber-700 font-medium">{testResult.warning}</div>}
+        </div>
+      )}
       {ttsTestError && <div className="p-2 bg-red-50 text-red-700 rounded text-xs flex items-center gap-2"><AlertCircle className="w-4 h-4"/>{ttsTestError}</div>}
     </div>
   );

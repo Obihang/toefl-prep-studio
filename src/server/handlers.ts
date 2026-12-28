@@ -19,6 +19,7 @@ import { firebasePublicConfig } from './firebasePublicConfig';
 import os from 'os';
 import WebSocket from 'ws';
 import { synthesizeEdge, EdgeTtsError } from './edgeTts';
+import { callGroqSpeech } from './groqSpeech';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 60;
@@ -768,12 +769,21 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
     const ratePercent = Math.round((numRate - 1.0) * 100);
     const rateStr = ratePercent >= 0 ? `+${ratePercent}%` : `${ratePercent}%`;
 
+    const requestedProvider = ttsProvider || provider;
+    const groqTtsKey =
+      ttsApiKey ||
+      voiceApiKey ||
+      (requestedProvider === 'groq' ? (process.env.GROQ_API_KEY || '').trim() : '');
+    const useGroqTts = requestedProvider === 'groq' && Boolean(groqTtsKey);
+    const cacheProviderTag = useGroqTts ? 'groq' : requestedProvider === 'openai' ? 'openai' : 'edge';
+
     const hash = crypto
       .createHash('sha256')
-      .update(`${cleanText}:::${selectedVoice}:::${pitch}:::${rateStr}`)
+      .update(`${cacheProviderTag}:::${cleanText}:::${selectedVoice}:::${pitch}:::${rateStr}`)
       .digest('hex');
 
-    const blobPath = `toefl-tts/${hash}.mp3`;
+    const blobExt = useGroqTts ? 'wav' : 'mp3';
+    const blobPath = `toefl-tts/${hash}.${blobExt}`;
     let audioUrl: string | undefined;
 
     // Check Vercel Blob existence via head() if BLOB_READ_WRITE_TOKEN is configured (strictly bypass cache during tests)
@@ -790,7 +800,7 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
       return res.status(200).json({
         success: true,
         audioUrl,
-        mimeType: 'audio/mpeg',
+        mimeType: useGroqTts ? 'audio/wav' : 'audio/mpeg',
         modelUsed: `Cached Voice (${selectedVoice})`,
         providerUsed: 'cached',
         hash,
@@ -803,13 +813,36 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
     let mimeType = 'audio/mpeg';
     let modelUsed = `Neural Stream (${selectedVoice})`;
     let providerUsed = 'fallback';
+    let fallbackReason: string | undefined;
 
-    const requestedProvider = ttsProvider || provider;
     const customKey = ttsApiKey || voiceApiKey || (requestedProvider === 'openai' ? userApiKey : '');
     const gender = isMale ? 'male' : 'female';
 
-    // Stage 1: Explicit custom OpenAI TTS when requestedProvider === 'openai' and customKey is provided
-    if (requestedProvider === 'openai' && customKey) {
+    // Stage 1a: Groq Orpheus TTS when requestedProvider === 'groq' and a dedicated TTS/STT key is provided
+    if (useGroqTts) {
+      try {
+        const groqRes = await callGroqSpeech({
+          apiKey: groqTtsKey,
+          text: cleanText,
+          voiceName: selectedVoice || customVoice || gender,
+        });
+        if (groqRes.audioBase64) {
+          const buf = Buffer.from(groqRes.audioBase64, 'base64');
+          if (buf.length > 0) {
+            audioBuffer = buf;
+            mimeType = groqRes.mimeType || 'audio/wav';
+            modelUsed = groqRes.modelUsed;
+            providerUsed = 'groq';
+          }
+        }
+      } catch (groqErr: any) {
+        fallbackReason = groqErr?.message || 'Groq TTS unavailable';
+        console.warn('Groq TTS failed, falling back to Edge TTS:', redactSensitiveInfo(groqErr));
+      }
+    }
+
+    // Stage 1b: Explicit custom OpenAI TTS when requestedProvider === 'openai' and customKey is provided
+    if ((!audioBuffer || audioBuffer.length === 0) && requestedProvider === 'openai' && customKey) {
       try {
         const openaiVoice = gender === 'male' ? 'onyx' : 'nova';
         const openaiUrl = ttsBaseUrl
@@ -861,10 +894,11 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
 
     const audioBase64 = audioBuffer.toString('base64');
 
-    // Try uploading to Vercel Blob
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
+    // Try uploading to Vercel Blob (skip when falling back from Groq so .wav path isn't overwritten with .mp3)
+    const finalBlobPath = mimeType === 'audio/wav' ? `toefl-tts/${hash}.wav` : `toefl-tts/${hash}.mp3`;
+    if (process.env.BLOB_READ_WRITE_TOKEN && !fallbackReason) {
       try {
-        const blob = await put(blobPath, audioBuffer, {
+        const blob = await put(finalBlobPath, audioBuffer, {
           access: 'public',
           addRandomSuffix: false,
         });
@@ -883,6 +917,7 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
       mimeType,
       modelUsed,
       providerUsed,
+      ...(fallbackReason ? { fallbackReason } : {}),
       hash,
       cached: false,
       isMale,
