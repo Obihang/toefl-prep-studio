@@ -1071,7 +1071,7 @@ function enforceSingleWordDominantChunks(rawChunks: string[]): string[] {
     }
   }
 
-  // Official ETS Tile Balance Rule:
+  // Legacy fallback for oversized chunks:
   // 4-5+ single words and at most 1 (or 2 for long sentences) short 2-word phrase
   let safety = 0;
   while (safety < 20) {
@@ -1428,7 +1428,10 @@ export function normalizeBuildSentenceItem(
     rawTargetChunks.length >= 4 &&
     doesChunksReconstructSentence(framePrefix, rawTargetChunks, frameSuffix, cleanAnswer)
   ) {
-    targetChunks = enforceSingleWordDominantChunks(rawTargetChunks);
+    // Preserve valid short phrase tiles. Splitting them changes the number of blanks.
+    targetChunks = rawTargetChunks.length <= 7 && rawTargetChunks.every((c: string) => c.split(' ').length <= 3)
+      ? rawTargetChunks
+      : enforceSingleWordDominantChunks(rawTargetChunks);
     if (!doesChunksReconstructSentence(framePrefix, targetChunks, frameSuffix, cleanAnswer)) {
       const derived = deriveFrameAndChunksFromSentence(
         cleanAnswer,

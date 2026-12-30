@@ -807,6 +807,7 @@ export function normalizeTask(taskType: string, data: any): any {
       return normalizeSpeakingInterview(data);
     case 'build-sentence':
     case 'writing_build_sentence':
+    case 'writing-build-sentence':
       return normalizeBuildSentence(data);
     case 'write-email':
     case 'writing_email':
@@ -1203,26 +1204,18 @@ Include prerecorded conversational framing that NEVER falsely claims to understa
 Return JSON with a topic-specific title, context, interviewerName, interviewerGender ("male" or "female"), and questions (4 objects). Each question object needs spokenIntro (Q1) or transitionCue (Q2-Q4), question (spoken text), prepTimeSeconds (0), responseTimeSeconds (45), suggestedPoints (array of strings) and sampleAnswer (natural first-person response with a concrete example that fits 45 seconds).`;
       case 'build-sentence':
       case 'writing_build_sentence':
-        if (isCoachMode) {
-          return `You are an official ETS 2026 TOEFL iBT Coach & Marathon test creator. Create an 8-item TOEFL Writing "Build a Sentence" syntax marathon set for level: ${levelDesc}. Topic: ${top}.
-COACH & MARATHON SPECIFICATIONS:
-1. Provide EXACTLY 8 conversational exchanges in the \`items\` array.
-2. For each exchange, generate ONLY:
-   - \`context\`: Speaker 1's natural conversational question or statement (1 sentence).
-   - \`targetSentence\`: Speaker 2's complete, grammatically flawless reply (8–12 words; ensure at least 3 items per set are direct interrogative questions ending in \`?\`, and the rest are statements ending in \`.\` using relative clauses, indirect questions, passive voice, or conditionals).
-   - \`distractorWord\`: 1 single lowercase grammatical distractor word (e.g., "was" when targetSentence uses "were", or "has" when targetSentence uses "have").
-   - \`grammarRule\`: Clear 1-sentence explanation of the syntactic structure.
-Return JSON format: {"title": "Build a Sentence: Marathon Syntax", "items": [{"context": "What did you think of the guided tour of the historical district?", "targetSentence": "The tour guides who showed us around the old city were fantastic.", "distractorWord": "was", "grammarRule": "Subject relative clause ('who showed us around the old city') modifying plural 'tour guides', requiring plural verb 'were' instead of 'was'."}]}`;
-        }
-        return `You are an official ETS 2026 TOEFL iBT test creator. Create a 5-item TOEFL Writing "Build a Sentence" set for level: ${levelDesc}. Topic: ${top}.
-STRICT 2026 ETS TOEFL iBT "BUILD A SENTENCE" SPECIFICATIONS:
-1. Provide EXACTLY 5 conversational exchanges in the \`items\` array.
-2. For each exchange, generate ONLY:
-   - \`context\`: Speaker 1's natural conversational question or statement (1 sentence).
-   - \`targetSentence\`: Speaker 2's complete, grammatically flawless reply (8–12 words; ensure at least 2 items per set are direct interrogative questions ending in \`?\`, and the rest are statements ending in \`.\` using relative clauses, indirect questions, passive voice, or conditionals). Avoid proper nouns inside \`targetSentence\` so movable tiles remain 100% lowercase (except "I").
-   - \`distractorWord\`: 1 single lowercase grammatical distractor word (e.g., "was" when targetSentence uses "were", or "has" when targetSentence uses "have").
-   - \`grammarRule\`: Clear 1-sentence explanation of the syntactic structure.
-Return JSON format: {"title": "Build a Sentence: Campus & Academic Syntax", "items": [{"context": "What did you think of the guided tour of the historical district?", "targetSentence": "The tour guides who showed us around the old city were fantastic.", "distractorWord": "was", "grammarRule": "Subject relative clause ('who showed us around the old city') modifying plural 'tour guides', requiring plural verb 'were' instead of 'was'."}, {"context": "I tried studying in the science library last night, but the doors were locked at eight.", "targetSentence": "How long has the science library been closing so early on weeknights?", "distractorWord": "have", "grammarRule": "Direct wh-interrogative in present perfect continuous requiring singular auxiliary 'has' before 'the science library'."}]}`;
+      case 'writing-build-sentence': {
+        const count = isCoachMode ? 8 : 5;
+        return `Create ${count} original TOEFL iBT Build a Sentence practice exchanges for ${levelDesc}. Topic: ${top}.
+Use everyday conversations about study, errands or campus life. No specialist knowledge. Even at advanced levels test word order with one short clause at a time.
+Return a title and exactly ${count} items. Give each a different context and a natural reply that makes sense as the next turn.
+- Make ${isCoachMode ? '4 or 5' : '2 or 3'} replies questions ending in ?. Mix direct questions, statements and at least one embedded question. Vary the openings and grammar.
+- Use 4 to 7 movable tiles per reply, mostly 5 or 6. Use seven at most ${isCoachMode ? 'twice' : 'once'}. A tile is a word or a natural short phrase of up to three words. Use lowercase except I and its contractions.
+- Mix fully movable replies and partially fixed replies. framePrefix may be empty. frameSuffix includes final punctuation, possibly preceded by fixed words. Joining prefix, ordered targetChunks and suffix must reproduce targetSentence exactly apart from spacing and capitalization.
+- Use one unused grammatical tile on ${isCoachMode ? 'two or three' : 'one or two'} items only. On every other item return distractorChunks: []. Ensure only one order answers the context naturally. Avoid freely movable time phrases.
+- Explain the key word order or agreement in one short sentence. Do not supply shuffled tiles. The app shuffles them.
+Example of the JSON structure for one item (write new content): {"title":"After class","items":[{"context":"The café is closing early.","framePrefix":"","targetChunks":["what","time","does","it","close"],"frameSuffix":"?","distractorChunks":[],"targetSentence":"What time does it close?","grammarRule":"Use the base verb after does."}]}`;
+      }
       case 'write-email':
       case 'writing_email':
         if (isCoachMode) {

@@ -553,10 +553,11 @@ export const OFFICIAL_BUILD_SENTENCE_SPEC = {
   frameTypes: ['prefix_and_suffix', 'prefix_only', 'suffix_only', 'all_blanks'],
   includesInterrogativeQuestions: true,
   includesMultiWordPhraseChunks: true,
-  minSingleWordTilesPerItem: 4,
+  movableTilesPerItem: [4, 5, 6, 7],
+  preferredTileCounts: [5, 6],
   maxMultiWordPhraseTilesPerItem: 2,
   maxWordsPerPhraseTile: 3,
-  includesGrammaticalDistractors: true,
+  distractorsPerItem: [0, 1],
 } as const;
 
 export const OFFICIAL_LISTEN_REPEAT_SPEC = {
