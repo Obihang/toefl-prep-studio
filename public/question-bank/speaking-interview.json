@@ -822,5 +822,371 @@
         "transitionCue": "I have one final question for you."
       }
     ]
+  },
+  {
+    "id": "si-hobby",
+    "title": "Finding Time for a Hobby",
+    "topic": "campus-life",
+    "level": "beginner",
+    "difficulty": "beginner",
+    "taskType": "speaking-interview",
+    "interviewerName": "Dr. Lin",
+    "interviewerGender": "female",
+    "context": "You are participating in a research interview about hobbies and busy schedules.",
+    "questions": [
+      {
+        "id": "si-hobby-q1",
+        "question": "What do you like to do when you have a little free time? How did you get interested in it?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Name a hobby and recall how you started.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I like dancing, especially after a long day of studying. A friend invited me to a rehearsal during my first semester. I only went to watch, but someone showed me a few steps during a break. I liked having something to focus on besides my physics assignments. Now I put on a song and practice those steps whenever I have a few minutes.",
+        "spokenIntro": "Thanks for joining me. Today we’re talking about hobbies and busy schedules."
+      },
+      {
+        "id": "si-hobby-q2",
+        "question": "Would you rather practice a hobby alone or with a group? Why?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Compare the two settings through one practice session.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I prefer a group because other people notice things I miss. Once I spent an evening trying to learn a turn from a video. At our next practice, a friend pointed out that I was starting on the wrong beat. We counted the music together and I finally got it. That small correction saved me a lot of frustration.",
+        "transitionCue": "Thanks. Let me ask you something else."
+      },
+      {
+        "id": "si-hobby-q3",
+        "question": "Imagine that a friend wants to join a club but has very little time. What would you suggest?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Give your friend a realistic first step.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I would suggest going to one open practice before making a commitment. My university had a dance group that met twice a week, but students could also attend a short workshop once a month. My friend could try the workshop after an exam and see how much time it takes. That would make it easier to decide whether regular practice is realistic.",
+        "transitionCue": "Now let’s look at a different situation."
+      },
+      {
+        "id": "si-hobby-q4",
+        "question": "Should universities spend money on activities that have no direct connection to a student’s degree? Why or why not?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Explain one benefit or cost for students.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "Yes, I think a small part of the budget should support those activities. Students in demanding programs may spend most of the day with the same classmates. When a physics student joins a dance group, she might work with people studying music or history. Those friendships could give her someone outside her course to talk to when exams become stressful.",
+        "transitionCue": "I have one last question."
+      }
+    ]
+  },
+  {
+    "id": "si-outdoors",
+    "title": "How People Use Public Parks",
+    "topic": "environment",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "speaking-interview",
+    "interviewerName": "Mr. Davis",
+    "interviewerGender": "male",
+    "context": "You are participating in a research interview about outdoor spaces in towns and cities.",
+    "questions": [
+      {
+        "id": "si-outdoors-q1",
+        "question": "Tell me about a public outdoor space you know. What do people usually do there?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Describe a place through what you see there.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "There is a small park near the bus station in my town. Early in the morning, older residents walk around the pond while a group of children practices football on the grass. I usually go in the evening, when people stop on their way home. I like sitting near the entrance because I often see someone I know.",
+        "spokenIntro": "Thanks for joining me. Today we’re talking about outdoor spaces in towns and cities."
+      },
+      {
+        "id": "si-outdoors-q2",
+        "question": "When you visit a park, do you prefer a quiet area or a place with organized activities? Why?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Choose a setting and describe a visit.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I usually choose a quiet area. My walk home takes me along a busy road, and by the time I reach the park I want a break from the traffic. There is a bench behind some trees where I can read for a few minutes. Even a short stop there helps me settle down before I start studying.",
+        "transitionCue": "Thanks. Let me ask you something else."
+      },
+      {
+        "id": "si-outdoors-q3",
+        "question": "A park near a shopping street gets very few visitors. What could the city do to attract more people?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Describe an attraction and who might visit.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "The city could organize a flower festival in the spring. Local gardeners could display plants and teach visitors how to grow them on a balcony. Families from nearby towns might come for the displays and stay for a workshop. If the city held the festival on a weekend, visitors could also explore the shops nearby.",
+        "transitionCue": "Now let’s look at a different situation."
+      },
+      {
+        "id": "si-outdoors-q4",
+        "question": "Some people say a popular park can create problems for nearby residents. Do you agree? Explain your view.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Consider the effect of a particular event.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "Yes, a successful event can make daily life difficult for neighbors. Imagine a concert that ends at the same time every restaurant closes. Hundreds of drivers might try to leave through one narrow street while residents are trying to sleep. The city could arrange extra buses and ask organizers to end the concert earlier. That would reduce the disturbance.",
+        "transitionCue": "I have one last question."
+      }
+    ]
+  },
+  {
+    "id": "si-skills",
+    "title": "Learning a Skill from Another Generation",
+    "topic": "social-sciences",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "speaking-interview",
+    "interviewerName": "Ms. Ali",
+    "interviewerGender": "female",
+    "context": "You are participating in a research interview about learning across generations.",
+    "questions": [
+      {
+        "id": "si-skills-q1",
+        "question": "What is a useful skill you learned from someone older or younger than you? Tell me how you learned it.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Recall one step your teacher showed you.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "My grandfather taught me how to repair a flat bicycle tire. He showed me how to put the tube in water and look for bubbles. Then he handed me a patch and let me do the rest. A few weeks later I got a flat on my way to class. I remembered those steps and fixed it myself.",
+        "spokenIntro": "Thanks for joining me. Today we’re talking about learning across generations."
+      },
+      {
+        "id": "si-skills-q2",
+        "question": "Would you prefer to learn a practical skill by watching a video or by working with someone in person? Why?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Describe a moment when one method helps.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I like videos when I need to repeat a difficult step. When I learned to fold paper decorations for a festival, I kept missing the last fold. I slowed the video down and paused it after each movement. I could compare my paper with the example on the screen without asking anyone to start over.",
+        "transitionCue": "Thanks. Let me ask you something else."
+      },
+      {
+        "id": "si-skills-q3",
+        "question": "If you could teach a skill to a different generation, what would you teach and how would you start?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Choose a learner and a first activity.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I would show older relatives how to organize photos on a phone. I would start with pictures from a recent family gathering and ask them to choose their favorites. Together we could put those photos into an album and give it a name. The next time a relative asks for a picture, they could find it in seconds.",
+        "transitionCue": "Now let’s look at a different situation."
+      },
+      {
+        "id": "si-skills-q4",
+        "question": "Do you think schools should invite local residents to teach occasional classes? Why or why not?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Give an example of a lesson a resident could teach.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I think schools should invite residents when their experience connects to a lesson. A local shop owner could bring two sample invoices to a math class and explain how she compares delivery costs. Students could calculate which supplier offers a better deal. Seeing someone use those calculations at work could make the lesson easier to remember.",
+        "transitionCue": "I have one last question."
+      }
+    ]
+  },
+  {
+    "id": "si-tools",
+    "title": "Designing Tools for Learning",
+    "topic": "science-tech",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "speaking-interview",
+    "interviewerName": "Professor Ray",
+    "interviewerGender": "male",
+    "context": "You are participating in a research interview about digital tools for learning.",
+    "questions": [
+      {
+        "id": "si-tools-q1",
+        "question": "Describe a digital tool that helped you learn something. How did you use it?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Name a task and a feature you used.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I used an AI assistant to build a small website for English practice. Some apps limited the number of questions I could answer each day, so I added a button that let me repeat a set as often as I wanted. I could practice the same type of question until I understood why I kept making a mistake.",
+        "spokenIntro": "Thanks for joining me. Today we’re talking about digital tools for learning."
+      },
+      {
+        "id": "si-tools-q2",
+        "question": "Would you prefer a tool that corrects each mistake immediately or one that gives feedback at the end? Why?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Connect the timing of feedback to a practice goal.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I prefer feedback at the end when I practice speaking. If a message appears every time I make a grammar mistake, I lose track of my example. I like to record a complete answer first and listen to it again with the corrections. Then I can repeat the answer and see whether the second version sounds clearer.",
+        "transitionCue": "Thanks. Let me ask you something else."
+      },
+      {
+        "id": "si-tools-q3",
+        "question": "Imagine a classmate says an app marked a correct answer wrong. How would you help them check it?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Walk through a specific disagreement.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I would ask my classmate to save the question and both answers. For example, a sentence exercise might accept only one position for an adverb even though another position sounds natural. We could check a grammar reference and ask our instructor about the exact sentence. If both versions work, we could send the example to the app developer.",
+        "transitionCue": "Now let’s look at a different situation."
+      },
+      {
+        "id": "si-tools-q4",
+        "question": "Should schools let students design some of the software they use in class? Explain your reasoning.",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Identify a benefit and how a school could manage it.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "Yes, students often notice small problems that teachers miss. For instance, someone who studies on a phone might realize that a long question disappears when the keyboard opens. A student team could try a different layout and ask classmates to test it on several devices. I would have a teacher check the content before the whole class uses the tool.",
+        "transitionCue": "I have one last question."
+      }
+    ]
+  },
+  {
+    "id": "si-local",
+    "title": "How Local Products Find Customers",
+    "topic": "business-economics",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "speaking-interview",
+    "interviewerName": "Dr. Patel",
+    "interviewerGender": "female",
+    "context": "You are participating in a research interview about small businesses and local products.",
+    "questions": [
+      {
+        "id": "si-local-q1",
+        "question": "What is a product your area is known for? How do people usually find out about it?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Describe a product and how you first heard about it.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "A small factory in my hometown makes a pepper seasoning. I first tried it when a neighbor brought some to a family dinner. At the time, most customers heard about it from friends or saw it in a nearby shop. Later the town started promoting it at public events, and people outside our area began asking where to buy it.",
+        "spokenIntro": "Thanks for joining me. Today we’re talking about small businesses and local products."
+      },
+      {
+        "id": "si-local-q2",
+        "question": "When buying something unfamiliar, do you trust a personal recommendation or an online review more? Why?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Describe a purchase and what made the advice useful.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I usually trust a friend who knows my preferences. For example, I like spicy food, but I do not like very salty sauces. A review might just say that a sauce tastes great. My friend could compare it with something we ate together last week. That comparison tells me much more about whether I would enjoy it.",
+        "transitionCue": "Thanks. Let me ask you something else."
+      },
+      {
+        "id": "si-local-q3",
+        "question": "A small business can afford either a market stall for one weekend or a month of online advertising. Which would you recommend?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Choose a business and explain how customers would respond.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "For a food business, I would choose the market stall. A photograph of a jar tells customers very little about the taste. At a stall, visitors could try two flavors and tell the owner which one they prefer. The owner could also give them a card with ordering details so that they can buy more after the market closes.",
+        "transitionCue": "Now let’s look at a different situation."
+      },
+      {
+        "id": "si-local-q4",
+        "question": "Should local governments use public money to promote small businesses? Under what conditions?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Explain how a town could distribute support fairly.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I would support a shared event where any local producer could apply for a table. The town could pay for the space and advertise the event as a whole. If applications exceeded the space available, organizers could rotate sellers each month. That would give a new business a chance to reach customers even if it had no advertising budget.",
+        "transitionCue": "I have one last question."
+      }
+    ]
+  },
+  {
+    "id": "si-artwork",
+    "title": "Public Art and Community Identity",
+    "topic": "arts-humanities",
+    "level": "advanced",
+    "difficulty": "advanced",
+    "taskType": "speaking-interview",
+    "interviewerName": "Professor Ellis",
+    "interviewerGender": "male",
+    "context": "You are participating in a research interview about art in public places.",
+    "questions": [
+      {
+        "id": "si-artwork-q1",
+        "question": "Describe a piece of art that people can see for free in your area. What do you remember about it?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Recall a visual detail and your reaction.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "There is a painting on the wall beside our bus station that shows the town as it looked many years ago. I remember a tiny wooden bridge in the corner because I cross a concrete bridge in that spot every morning. After seeing the painting, I asked my uncle what the old bridge was like. We ended up talking about his childhood.",
+        "spokenIntro": "Thanks for joining me. Today we’re talking about art in public places."
+      },
+      {
+        "id": "si-artwork-q2",
+        "question": "Would you prefer to see historical scenes or modern designs on public buildings? What influences your choice?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Explain how a design affects the people passing by.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I prefer historical scenes because they can start conversations between people of different ages. A painting of an old marketplace might remind an older resident of a shop that closed years ago. A child walking past could ask what the shop sold. I like the idea that an ordinary walk could become a chance to share a family story.",
+        "transitionCue": "Thanks. Let me ask you something else."
+      },
+      {
+        "id": "si-artwork-q3",
+        "question": "Suppose a neighborhood disagrees about a proposed mural. How should the organizers decide what to paint?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Describe a decision process and why it would help.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I would ask the artist to display two rough sketches at the local library. Residents could leave comments explaining which details they liked and what was missing. If several people said that neither sketch showed the river, the artist could add it before a final vote. Sharing the sketches early would make changes easier and less expensive.",
+        "transitionCue": "Now let’s look at a different situation."
+      },
+      {
+        "id": "si-artwork-q4",
+        "question": "When a public artwork becomes expensive to maintain, how should a city decide whether to keep it?",
+        "prepTimeSeconds": 0,
+        "responseTimeSeconds": 45,
+        "suggestedPoints": [
+          "Weigh a cost against a specific community benefit.",
+          "Explain what happened or what would change."
+        ],
+        "sampleAnswer": "I would look at how people use the artwork and what it would cost to protect it. If teachers regularly bring students to a mural to discuss local history, repairing it could benefit several schools. I would ask those teachers and a conservator about less expensive options first. A simple shelter might prevent enough weather damage to make keeping it affordable.",
+        "transitionCue": "I have one last question."
+      }
+    ]
   }
 ]

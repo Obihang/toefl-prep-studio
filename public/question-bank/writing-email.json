@@ -202,5 +202,107 @@
     ],
     "suggestedWordCount": "90-120 words",
     "modelResponse": "Dear Mr. Ali,\n\nThank you for sending the quote for our student newspaper. We have only $280 available for this issue, so the proposed price of $360 exceeds our budget.\n\nCould you tell me what it would cost to print all 300 copies in black and white? I would also appreciate a price for 200 copies in color. We hope to distribute the papers at the club fair on Friday morning. Could we collect them on Thursday afternoon? Please let me know when you would need the final file to meet that schedule.\n\nBest regards,\nMina"
+  },
+  {
+    "id": "we-notes",
+    "title": "Returning a Borrowed Notebook",
+    "topic": "campus-life",
+    "level": "beginner",
+    "difficulty": "beginner",
+    "taskType": "write-email",
+    "recipient": "Ava",
+    "situation": "Your classmate Ava lent you her economics notebook. You promised to return it today, but you left it at home. Ava needs the notes to prepare for a quiz tomorrow morning. Write to Ava.",
+    "goals": [
+      "Apologize and explain why you could not return the notebook today.",
+      "Offer two ways to get the notes to Ava before the quiz.",
+      "Ask which option she prefers and when she will be available."
+    ],
+    "suggestedWordCount": "90-120 words",
+    "modelResponse": "Dear Ava,\n\nI am sorry I could not return your notebook today. I packed my own books this morning and accidentally left yours on my desk at home.\n\nI know you need the notes for tomorrow’s economics quiz. I can send you photos of all the pages as soon as I get home at four. I could also bring the notebook to your dorm this evening after dinner.\n\nWhich option would work better for you? Please let me know when you will be free this evening. Thank you for lending me your notes.\n\nBest regards,\nJordan"
+  },
+  {
+    "id": "we-parcel",
+    "title": "A Delivery for the Campus Book Fair",
+    "topic": "business-economics",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "write-email",
+    "recipient": "Ms. Lee",
+    "situation": "You ordered twenty copies of a novel for a campus book fair. The bookstore delivered twelve novels and eight copies of a different book. Your fair starts at noon on Saturday. Write to the bookstore manager, Ms. Lee.",
+    "goals": [
+      "Describe the difference between your order and the delivery.",
+      "Ask for the correct books by a specific time before the fair.",
+      "Suggest how to return the incorrect books and ask who will cover the cost."
+    ],
+    "suggestedWordCount": "90-120 words",
+    "modelResponse": "Dear Ms. Lee,\n\nI ordered twenty copies of the same novel for our campus book fair. The package arrived this morning, but it contained only twelve copies of the novel and eight copies of a travel guide.\n\nCould you deliver the eight missing novels to the student center by ten on Saturday morning? The fair opens at noon, and we need time to arrange the books.\n\nI can pack the travel guides in the original box and give them to your driver. Could you confirm whether the bookstore will cover the return charges? Thank you for your help.\n\nBest regards,\nJordan"
+  },
+  {
+    "id": "we-garden",
+    "title": "A Weekend in the Community Garden",
+    "topic": "environment",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "write-email",
+    "recipient": "Mr. Ortiz",
+    "situation": "You volunteer at a community garden. Several new volunteers left early last weekend because they were unsure what to do. The coordinator, Mr. Ortiz, has asked for suggestions before the next session.",
+    "goals": [
+      "Explain what happened and how it affected the garden work.",
+      "Recommend a way to help first-time volunteers get started.",
+      "Offer to take responsibility for a specific task and state when you can help."
+    ],
+    "suggestedWordCount": "90-120 words",
+    "modelResponse": "Dear Mr. Ortiz,\n\nSeveral new volunteers left early on Saturday because they could not find anyone to explain their assignments. As a result, we finished planting the tomatoes but had no time to water the new beds.\n\nCould we pair each new volunteer with an experienced gardener for the first half hour? They could walk around together and practice one task before working independently.\n\nI can arrive at eight next Saturday morning to prepare a list of partners and greet everyone at the gate. Please let me know how many new volunteers you expect.\n\nBest regards,\nJordan"
+  },
+  {
+    "id": "we-credit",
+    "title": "A Missing Photo Credit",
+    "topic": "arts-humanities",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "write-email",
+    "recipient": "Ms. Shah",
+    "situation": "The university magazine published your photographs of a dance performance in its online edition. The article credits another photographer. You plan to submit the article with a scholarship application due Friday. Write to Ms. Shah, the editor.",
+    "goals": [
+      "Identify the article and explain the error.",
+      "Explain why you need a correction before Friday.",
+      "Offer evidence and ask for confirmation when the correction appears."
+    ],
+    "suggestedWordCount": "90-120 words",
+    "modelResponse": "Dear Ms. Shah,\n\nI enjoyed reading the article about the spring dance performance in Monday’s online edition. I took the two photographs of the final dance, but the captions list another photographer.\n\nI am including a link to the article in my photography scholarship application. Could you update the captions by Thursday evening so the committee can verify my work when I submit the application on Friday?\n\nI can send the original image files and the email confirming my assignment. Would you please let me know once the corrected captions are online? Thank you for your time.\n\nBest regards,\nJordan"
+  },
+  {
+    "id": "we-network",
+    "title": "Testing a New Campus App",
+    "topic": "science-tech",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "write-email",
+    "recipient": "Dr. Chen",
+    "situation": "You tested an early version of the university’s study room booking app. The app sent a confirmation, but the room was already occupied when you arrived. Dr. Chen leads the testing team.",
+    "goals": [
+      "Describe the steps you took and the problem you encountered.",
+      "Explain the impact on your study group.",
+      "Suggest a change and offer a time to test it again."
+    ],
+    "suggestedWordCount": "90-120 words",
+    "modelResponse": "Dear Dr. Chen,\n\nI used the new app yesterday to reserve room six in the library for three in the afternoon. I selected the time and received a confirmation email. When we arrived, another group had a confirmation for the same room and time.\n\nWe spent twenty minutes finding a quiet table and had to shorten our presentation rehearsal.\n\nCould the app check the library calendar again just before sending a confirmation? I would be happy to test the change on Wednesday between two and four in the afternoon. Thank you for inviting me to help.\n\nBest regards,\nJordan"
+  },
+  {
+    "id": "we-survey",
+    "title": "Protecting Privacy in a Student Survey",
+    "topic": "social-sciences",
+    "level": "advanced",
+    "difficulty": "advanced",
+    "taskType": "write-email",
+    "recipient": "Professor Reed",
+    "situation": "Your class is surveying students about their living expenses. You promised anonymous responses, but the survey form requires names. The survey is scheduled to open tomorrow. Write to Professor Reed, who designed the form.",
+    "goals": [
+      "Identify the conflict between the form and the invitation.",
+      "Explain how the issue could affect the results.",
+      "Propose a solution and ask whether to delay the launch if the issue remains unresolved."
+    ],
+    "suggestedWordCount": "90-120 words",
+    "modelResponse": "Dear Professor Reed,\n\nWhile testing our survey on student living expenses, I noticed that the form requires a full name. Our invitation promises students that their responses will be anonymous.\n\nSome students may hesitate to report financial difficulties if we can identify them. If those students skip the survey, our results could underestimate how many people struggle to pay rent.\n\nCould we remove the name field and check that the form does not collect email addresses? If we cannot finish those checks tonight, should I postpone tomorrow’s launch? Thank you for your guidance.\n\nBest regards,\nJordan"
   }
 ]

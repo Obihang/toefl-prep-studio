@@ -198,5 +198,205 @@
     },
     "question": "Discuss whether international funding should prioritize indigenous language preservation or vocational fluency in global languages, explaining your position.",
     "modelResponse": "While Chloe appropriately emphasizes the practical economic utility of global language literacy, I firmly believe that Mateo is correct in asserting the irreplaceable value of endangered language preservation. Linguistic research proves that bilingual education—where students achieve mother-tongue mastery alongside a global lingua franca—enhances overall cognitive flexibility and academic achievement while safeguarding irreplaceable human knowledge."
+  },
+  {
+    "id": "ad-lunch",
+    "title": "Lunch for Every Student",
+    "topic": "campus-life",
+    "level": "beginner",
+    "difficulty": "beginner",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Davis",
+    "professorPrompt": "Our class is looking at the cost of attending university. One proposal would give every student a free lunch on weekdays. The university would pay for this by spending less on other student services. Would you support this plan? Why or why not?",
+    "s1": {
+      "name": "Nina",
+      "text": "I support it. A student who works an extra shift each week just to pay for lunch could spend those hours studying or meeting with a professor."
+    },
+    "s2": {
+      "name": "Owen",
+      "text": "Some students eat at home or bring their own food. I would use the money to give meal vouchers to students who actually need help."
+    },
+    "question": "Explain your position and add a reason or example to the discussion.",
+    "modelResponse": "I would support a free lunch program if the university could offer a balanced meal every day. Nina makes a good point about the cost of food. I also think that having a reliable lunch option would help students who have little time between classes.\n\nFor example, a student with only twenty minutes before a lab might buy a bag of chips and call it lunch. If the dining hall offered a free box with a sandwich, fruit and yogurt, she could pick it up on the way. She would have a more filling meal without being late for class."
+  },
+  {
+    "id": "ad-park",
+    "title": "An Empty Lot in the City Center",
+    "topic": "environment",
+    "level": "beginner",
+    "difficulty": "beginner",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Gomez",
+    "professorPrompt": "The city owns an empty lot next to a busy shopping street. It has enough money to create one public space there. What should the city build, and how would your choice improve life in the area?",
+    "s1": {
+      "name": "Ben",
+      "text": "I would build a playground. Parents shopping downtown often have young children with them, and there are few places where children can safely run around."
+    },
+    "s2": {
+      "name": "Leila",
+      "text": "I would prefer a covered market. Local farmers could sell fresh food directly to customers, even when the weather is bad."
+    },
+    "question": "Recommend a use for the land and show who would benefit.",
+    "modelResponse": "I would turn the empty lot into a public garden. I like Leila’s idea of helping local businesses, and I think a garden could bring new customers to the shopping street throughout the year. The city could plant flowers that bloom in different seasons.\n\nFor example, a spring flower festival could attract families from neighboring towns. After taking pictures in the garden, visitors might stop at a nearby café for lunch or buy seeds from a local shop. Shop owners could also help organize free gardening classes. That would give residents a reason to return once the spring festival ends."
+  },
+  {
+    "id": "ad-money",
+    "title": "A Practical Lesson About Money",
+    "topic": "social-sciences",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Tran",
+    "professorPrompt": "Our education course is exploring short lessons that prepare teenagers for adult life. Suppose you have one afternoon to teach high school students a skill related to money. What should the students learn, and how would you teach it?",
+    "s1": {
+      "name": "Eva",
+      "text": "I would ask students to plan a week of meals on a fixed budget. They could see how quickly small purchases add up and practice choosing what to leave out."
+    },
+    "s2": {
+      "name": "Malik",
+      "text": "I would focus on saving for a goal. Each student could pick something expensive and work out how much to set aside every month."
+    },
+    "question": "Choose one financial skill and describe an activity that would teach it.",
+    "modelResponse": "I would teach students how to compare offers that seem similar at first glance. Eva is right that small costs add up, and teenagers may overlook those costs when they sign up for a service. A realistic classroom exercise would let them make a mistake without losing money.\n\nFor example, I would give each group two phone plans. The cheaper plan would charge extra for every video call, while the other would include unlimited calls. Students would estimate how often they call friends and calculate the total monthly bill. They could then explain why different users might choose different plans."
+  },
+  {
+    "id": "ad-repair",
+    "title": "Why Do People Replace Working Devices?",
+    "topic": "science-tech",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Iqbal",
+    "professorPrompt": "Many consumers buy new phones even when their current phones still work. We have discussed advertising and consumer behavior. What do you think is the main reason people replace working devices so often?",
+    "s1": {
+      "name": "Rita",
+      "text": "Advertisements make small changes seem exciting. When I see photos taken with a new camera, I start noticing problems with my own pictures that never bothered me before."
+    },
+    "s2": {
+      "name": "Jon",
+      "text": "Friends have more influence than advertisements. Once most people in a group own a newer model, the others may feel embarrassed about using older devices."
+    },
+    "question": "Identify a cause and explain why you find it convincing.",
+    "modelResponse": "I think the main reason is that a working phone can gradually become inconvenient to use. Jon makes a good point about social pressure, but even someone who ignores fashion may find that an older device no longer fits a daily routine.\n\nConsider a delivery driver whose phone still runs every application but loses its charge by noon. Stopping to find an outlet means missing orders during the busy lunch period. If a replacement battery takes a week to arrive, the driver may decide to buy a new phone that afternoon. In this case, avoiding lost income explains the purchase."
+  },
+  {
+    "id": "ad-mentor",
+    "title": "Helping New Employees Settle In",
+    "topic": "business-economics",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Brooks",
+    "professorPrompt": "A small company has noticed that several new employees leave during their first three months. Managers can try one change this year. What would you recommend to help new employees stay, and why might it work?",
+    "s1": {
+      "name": "Hana",
+      "text": "Managers should describe a typical working day during the interview. People sometimes leave because the work is very different from what they expected when they applied."
+    },
+    "s2": {
+      "name": "Diego",
+      "text": "I would offer a bonus after the first six months. Moving to a new city and starting a job can be expensive, especially for recent graduates."
+    },
+    "question": "Propose one change and explain how it could prevent a new employee from leaving.",
+    "modelResponse": "I would pair each new employee with an experienced coworker for the first month. Hana is right that clear expectations help, but many questions only come up once a person starts working. Having someone available for small questions could prevent a new employee from feeling lost.\n\nFor instance, a new cashier might struggle with the process for returning damaged goods. Asking a busy manager for help every time could feel embarrassing. A coworker could practice a few returns with the cashier before the store opens. Once the cashier feels confident serving customers alone, leaving the job may seem less appealing."
+  },
+  {
+    "id": "ad-art",
+    "title": "When Museums Put Collections Online",
+    "topic": "arts-humanities",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Silva",
+    "professorPrompt": "More museums are making detailed images of their collections available online for free. Over the next decade, how do you think this will affect the number of people who visit museums in person? Explain your prediction.",
+    "s1": {
+      "name": "Grace",
+      "text": "I expect fewer visitors. A family can explore a collection at home without paying for train tickets or spending an afternoon standing in line."
+    },
+    "s2": {
+      "name": "Ravi",
+      "text": "I expect more visitors. An image can make people curious about the actual size of a sculpture or the texture of a painting."
+    },
+    "question": "Predict an effect on attendance and explain what could lead to it.",
+    "modelResponse": "I expect more school groups to visit museums because online collections make field trips easier to plan. Ravi focuses on curiosity, but teachers also need to show that a visit will serve a clear purpose before a school agrees to pay for transportation.\n\nFor example, a history teacher could search a museum’s website for objects related to a lesson on trade. After finding coins from three different ports, she could design a worksheet asking students to compare the symbols on them. A principal who sees exactly what the class will do may be more willing to approve the class trip."
+  },
+  {
+    "id": "ad-aiaccess",
+    "title": "Choosing a Task for Artificial Intelligence",
+    "topic": "science-tech",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Sato",
+    "professorPrompt": "A company can pay for a single new artificial intelligence tool. Its managers want employees to benefit from the investment. Which workplace task would you choose to improve with AI, and what would make that task a good choice?",
+    "s1": {
+      "name": "Mia",
+      "text": "I would use AI to summarize long reports. Sales staff spend hours looking through documents for a few figures before they meet a customer."
+    },
+    "s2": {
+      "name": "Felix",
+      "text": "I would choose a tool that checks invoices for errors. A single incorrect price can cost a company money and damage its relationship with a customer."
+    },
+    "question": "Choose a task and explain the benefit of applying AI to it.",
+    "modelResponse": "I would use AI to create live captions for staff training sessions. Mia makes a reasonable case for saving time. My priority would be making sure that all employees can follow the same instructions, especially those who have difficulty hearing a speaker in a crowded room.\n\nFor example, a new employee might miss a question from the back of the room during a software demonstration. With live captions on a screen, she could read the question and understand the instructor’s answer. The trainer could also correct any names or technical terms in the transcript before sharing it with the team."
+  },
+  {
+    "id": "ad-feedback",
+    "title": "Should Students Grade Their Teammates?",
+    "topic": "campus-life",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Owens",
+    "professorPrompt": "In some courses students give each teammate a score after completing a group project. The professor then uses those scores to calculate individual grades. Under what conditions, if any, should these evaluations affect a student’s final grade?",
+    "s1": {
+      "name": "Alex",
+      "text": "Group members know who actually did the work. A professor may only see the finished presentation and give equal credit to someone who rarely attended meetings."
+    },
+    "s2": {
+      "name": "Salma",
+      "text": "I worry that close friends will give each other high scores. Students who disagree with a popular group member might receive low marks even if they worked hard."
+    },
+    "question": "Explain your position and how your approach would work in practice.",
+    "modelResponse": "I would let peer evaluations affect grades only when students can point to specific work that supports their comments. Alex is right that professors often miss important contributions. However, asking students to explain each score would also address Salma’s concern about friendships influencing grades.\n\nFor instance, a quiet student might spend several evenings checking the calculations in a group report while another student presents the results. If teammates give the quiet student a low score, the professor could review the document history and see who corrected the errors. This extra step would give students credit for work that is easy to overlook."
+  },
+  {
+    "id": "ad-water",
+    "title": "Sharing Water During a Dry Season",
+    "topic": "environment",
+    "level": "advanced",
+    "difficulty": "advanced",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Ahmed",
+    "professorPrompt": "During a dry season, a town needs households to reduce water use. Officials are considering a higher price for each household that exceeds a monthly allowance. Others propose restrictions on particular activities, such as watering lawns. Which policy would be fairer, and why?",
+    "s1": {
+      "name": "Julia",
+      "text": "I favor a monthly allowance because each family could decide where to save water. A gardener might take shorter showers so that she can still water her plants."
+    },
+    "s2": {
+      "name": "Noel",
+      "text": "Restrictions are fairer because wealthy households could simply pay the higher price. A rule about watering lawns would apply to everyone regardless of income."
+    },
+    "question": "Choose an approach and explain how it would affect different households.",
+    "modelResponse": "I would restrict activities such as washing cars during a shortage. I agree with Noel that income matters, and I would also consider household size. A fixed allowance for each home could penalize people who share a house even when everyone is careful about water use.\n\nImagine six students sharing a house next door to a person who lives alone. The students might take shorter showers and wash full loads of laundry, yet still use more water in total than their neighbor. A temporary limit on washing cars would target an activity that both households could postpone without giving up basic needs."
+  },
+  {
+    "id": "ad-tradition",
+    "title": "Who Decides How a Festival Changes?",
+    "topic": "social-sciences",
+    "level": "advanced",
+    "difficulty": "advanced",
+    "taskType": "academic-discussion",
+    "professorName": "Professor Mensah",
+    "professorPrompt": "A town wants to attract younger residents to a traditional festival. Organizers disagree about how much of the program should change. What principle should guide their decisions when preserving a tradition and attracting new audiences seem to conflict?",
+    "s1": {
+      "name": "Iris",
+      "text": "I would keep the program exactly as older residents remember it. If every generation changes the songs and dances, future visitors may have little idea how the festival began."
+    },
+    "s2": {
+      "name": "Sam",
+      "text": "I would let younger residents choose most of the program. They are more likely to attend if they can invite performers they already enjoy."
+    },
+    "question": "Explain how you would decide what to keep or change. Illustrate your reasoning.",
+    "modelResponse": "I would preserve the purpose of each festival activity while allowing people to change how they take part. Iris makes a good case for keeping older songs alive. Still, a tradition may disappear if young residents spend the entire evening watching other people perform it.\n\nSuppose the festival opens with a song that tells the story of the town. Organizers could keep the original words and melody but invite local students to learn the chorus from older singers. Performing together would give students a reason to attend rehearsals and learn what the words mean. They could eventually teach the song themselves."
   }
 ]

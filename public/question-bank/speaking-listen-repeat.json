@@ -168,5 +168,113 @@
       "Turn each page slowly with clean, dry hands rather than wearing cotton archival gloves.",
       "When you finish examining a manuscript, return the folder directly to the reading room supervisor."
     ]
+  },
+  {
+    "id": "lr-pool",
+    "title": "A Tour of the Recreation Center",
+    "topic": "campus-life",
+    "level": "beginner",
+    "difficulty": "beginner",
+    "speakerName": "Maya",
+    "speakerGender": "female",
+    "sentences": [
+      "Welcome to the recreation center.",
+      "The pool opens at seven every morning.",
+      "You can borrow a towel at the desk.",
+      "The changing rooms are just beyond those blue doors.",
+      "Please leave your shoes in a locker before entering the pool area.",
+      "If you forget your membership card, the receptionist can look up your name.",
+      "Anyone who wants to join a swimming class should complete the form by Friday afternoon."
+    ]
+  },
+  {
+    "id": "lr-stage",
+    "title": "Backstage Before the Concert",
+    "topic": "arts-humanities",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "speakerName": "Peter",
+    "speakerGender": "male",
+    "sentences": [
+      "The musicians will arrive soon.",
+      "Please put these chairs in two rows.",
+      "Each musician needs a stand for the music.",
+      "The extra stands are in the room behind the stage.",
+      "Once the piano is in place, we can check the microphones.",
+      "During the rehearsal, please keep both doors closed so the hall stays quiet.",
+      "Before the audience comes in, make sure every instrument case has been moved off the stage."
+    ]
+  },
+  {
+    "id": "lr-market",
+    "title": "Opening the Saturday Market",
+    "topic": "business-economics",
+    "level": "intermediate",
+    "difficulty": "intermediate",
+    "speakerName": "Sara",
+    "speakerGender": "female",
+    "sentences": [
+      "Your table is beside the entrance.",
+      "Each seller gets a sign and two chairs.",
+      "Please write your prices clearly on the sign.",
+      "Customers can pay with cash or use a bank card.",
+      "Let me know if you need more paper bags during the morning.",
+      "When the bell rings at noon, volunteers will bring lunch to your table.",
+      "At the end of the day, please return the chairs to the tent near the fountain."
+    ]
+  },
+  {
+    "id": "lr-trail",
+    "title": "A Walk Through the Wetlands",
+    "topic": "environment",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "speakerName": "Daniel",
+    "speakerGender": "male",
+    "sentences": [
+      "Our walk begins at the bridge.",
+      "Please stay on the narrow wooden path.",
+      "Several kinds of birds nest among these tall grasses.",
+      "The best place to watch them is across the pond.",
+      "As we approach the water, try to keep your voices low.",
+      "You may borrow a pair of binoculars from the guide at the next stop.",
+      "If you notice a bird that you cannot identify, write down its size and color."
+    ]
+  },
+  {
+    "id": "lr-sound",
+    "title": "Recording a Student Podcast",
+    "topic": "science-tech",
+    "level": "upper-intermediate",
+    "difficulty": "upper-intermediate",
+    "speakerName": "Elena",
+    "speakerGender": "female",
+    "sentences": [
+      "This studio has two microphones.",
+      "The headphones hang beside the control panel.",
+      "Adjust your chair until you can sit comfortably.",
+      "Speak a few words while I check the sound level.",
+      "We will record a short introduction before the first guest arrives.",
+      "If you make a mistake, pause for a moment and repeat the entire sentence.",
+      "After the interview is over, save a copy of the recording on your own computer."
+    ]
+  },
+  {
+    "id": "lr-heritage",
+    "title": "Volunteer Training at the Local History Center",
+    "topic": "social-sciences",
+    "level": "advanced",
+    "difficulty": "advanced",
+    "speakerName": "James",
+    "speakerGender": "male",
+    "sentences": [
+      "Our first visitors arrive at ten.",
+      "Each family will bring a historical photograph.",
+      "Please give every visitor a separate registration form.",
+      "Ask where the picture was taken and who appears in it.",
+      "Some visitors may prefer to tell their stories in another language.",
+      "An interpreter will be available throughout the afternoon for anyone who requests assistance.",
+      "Before displaying a photograph online, confirm that the owner has given us permission to share it."
+    ]
   }
 ]
