@@ -188,7 +188,7 @@ export function Speaking({
     });
     session.current = mic;
     try {
-      await Promise.all([mic.prepare?.(), playRecordingBeep()]);
+      await Promise.all([mic.prepare?.(), interview ? Promise.resolve() : playRecordingBeep()]);
       if (session.current !== mic) {
         mic.abort();
         return;
