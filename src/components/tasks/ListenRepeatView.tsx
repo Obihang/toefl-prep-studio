@@ -615,6 +615,8 @@ export const ListenRepeatView: React.FC<Props> = ({
       setAudioLevel(0);
     }
 
+    delete blobsRef.current[index];
+    setAudioBlobs({ ...blobsRef.current });
     // Immediately clear old text and previous check score so item starts fresh
     setStates((prev) => {
       const next = [...prev];
@@ -769,7 +771,7 @@ export const ListenRepeatView: React.FC<Props> = ({
         speakingItems: task.sentences.map((prompt, i) => repetitionItem(prompt, i === index ? { ...states[i], ...checkedState } : states[i], i + 1)),
         feedbackSummary: `Listen & Repeat: Band ${sessionResult.overallBand.toFixed(1)}/6.0 (${sessionResult.cefrLevel}) · Cumulative Rubric Score ${sessionResult.totalRawScore35}/${sessionResult.maxRawScore35} (Avg ${sessionResult.avgScore5.toFixed(1)}/5.0) · ${sessionResult.overallAccuracyPercent}% Word Accuracy`,
         modelAnswer: targetModelText,
-      });
+      }, undefined, blobsRef.current);
       onComplete?.({
         blobs: { ...blobsRef.current },
         scaledScore: sessionResult.scaledScore30,
@@ -1414,7 +1416,7 @@ export const ListenRepeatView: React.FC<Props> = ({
       ) : (
         /* Separate Post-Set Review */
         <div id="listen-repeat-cumulative-result" className="space-y-4">
-          <QuestionReviewActions record={{
+          <QuestionReviewActions recordings={audioBlobs} record={{
             taskType: 'listen-repeat',
             taskTitle: task.title,
             section: 'Speaking',

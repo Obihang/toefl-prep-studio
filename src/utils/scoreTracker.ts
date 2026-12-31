@@ -1,3 +1,4 @@
+import { rememberAudio, type Clips } from './reviewAudio';
 import { db, auth } from '../firebase';
 import { collection, addDoc, doc, getDoc, getDocs, updateDoc, setDoc, query, where, serverTimestamp } from 'firebase/firestore';
 
@@ -269,7 +270,8 @@ export function isQuestionCompleted(question: any, completedIds?: string[] | Set
 
 export async function savePracticeRecord(
   record: Omit<PracticeRecord, 'id' | 'date'>,
-  practiceModeOverride?: 'exam' | 'coach'
+  practiceModeOverride?: 'exam' | 'coach',
+  recordings?: Clips
 ): Promise<PracticeRecord> {
   const { record: fullRecord } = sanitizePracticeRecord({
     ...record,
@@ -311,6 +313,7 @@ export async function savePracticeRecord(
 
   try {
     const history = getPracticeHistory();
+    if (recordings) rememberAudio(fullRecord.id, recordings);
     history.unshift(fullRecord);
     const trimmed = history.slice(0, 100);
     localStorage.setItem(getStorageKey(), JSON.stringify(trimmed));

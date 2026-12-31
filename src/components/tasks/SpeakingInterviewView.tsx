@@ -557,7 +557,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         }
       }
 
-      savePracticeRecord(review);
+      savePracticeRecord(review, undefined, blobsRef.current);
 
       if (!hasCompletedRef.current) {
         hasCompletedRef.current = true;
@@ -746,6 +746,8 @@ export const SpeakingInterviewView: React.FC<Props> = ({
     // Stop any playing question audio before opening the mic
     stopAllAudio();
 
+    delete blobsRef.current[qIdx];
+    setAudioBlobs({ ...blobsRef.current });
     // Clear old text and metrics for this question so it starts fresh
     const clearedAnswers = {
       ...answersRef.current,
@@ -1392,7 +1394,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
             </div>
           )}
 
-          {evaluationResult?.review && <QuestionReviewActions record={evaluationResult.review} />}
+          {evaluationResult?.review && <QuestionReviewActions recordings={audioBlobs} record={evaluationResult.review} />}
           <SpeakingEvaluationCard
             evaluationResult={evaluationResult}
             task={task}
