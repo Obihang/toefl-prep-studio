@@ -204,8 +204,8 @@ export const ListenRepeatView: React.FC<Props> = ({
             return;
           }
         }
-        if (sIdx < (task.sentences || []).length - 1 && !cancelled) {
-          await new Promise((r) => setTimeout(r, 250));
+        if (lock.provider === 'groq' && sIdx < (task.sentences || []).length - 1 && !cancelled) {
+          await new Promise((r) => setTimeout(r, 100));
         }
       }
     })();

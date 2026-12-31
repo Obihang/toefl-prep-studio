@@ -162,10 +162,10 @@ export async function callGroqSpeech(options: {
   const fallbackVoice = isFemale ? GROQ_FEMALE_VOICES[0] : GROQ_MALE_VOICES[0];
 
   const doFetchSegment = async (v: string, segmentText: string): Promise<Buffer> => {
-    const maxAttempts = 3;
+    const maxAttempts = 2;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 25000);
+      const timer = setTimeout(() => controller.abort(), 12000);
 
       try {
         const res = await fetch('https://api.groq.com/openai/v1/audio/speech', {
@@ -198,14 +198,18 @@ export async function callGroqSpeech(options: {
             throw Object.assign(new Error(`Invalid voice: ${v}`), { isVoiceError: true, status: 400 });
           }
 
-          if ((res.status === 429 || res.status >= 500) && attempt < maxAttempts - 1) {
-            const retryAfterHdr = Number(res.headers.get('retry-after'));
-            const waitMs =
-              Number.isFinite(retryAfterHdr) && retryAfterHdr > 0
-                ? Math.min(retryAfterHdr * 1000, 3000)
-                : 800 * (attempt + 1);
-            await new Promise((r) => setTimeout(r, waitMs));
-            continue;
+          if (attempt < maxAttempts - 1) {
+            if (res.status === 429) {
+              const retryAfterHdr = Number(res.headers.get('retry-after'));
+              // Only retry 429 if retry-after is <= 1s; otherwise fail over to Gemini/Edge immediately
+              if (Number.isFinite(retryAfterHdr) && retryAfterHdr > 0 && retryAfterHdr <= 1) {
+                await new Promise((r) => setTimeout(r, Math.min(retryAfterHdr * 1000, 500)));
+                continue;
+              }
+            } else if (res.status >= 500) {
+              await new Promise((r) => setTimeout(r, 400));
+              continue;
+            }
           }
 
           throw Object.assign(
@@ -221,7 +225,7 @@ export async function callGroqSpeech(options: {
           throw err;
         }
         if (attempt < maxAttempts - 1) {
-          await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, 400));
           continue;
         }
         throw Object.assign(new Error(err?.message || 'SPEECH_UNAVAILABLE'), { code: 'SPEECH_UNAVAILABLE' });
