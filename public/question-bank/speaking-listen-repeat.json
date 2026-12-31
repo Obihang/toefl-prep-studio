@@ -7,13 +7,13 @@
     "speakerName": "Sarah (Lab Coordinator)",
     "speakerGender": "female",
     "sentences": [
-      "Our lab session starts at nine.",
-      "Please store your backpacks inside the hallway lockers.",
-      "Safety goggles and lab coats are required at all times.",
-      "You will find clean glass slides inside the top cabinet drawer.",
-      "Make sure to calibrate your microscope carefully before examining the tissue samples.",
-      "Dispose of all used pipettes and gloves in the labeled biohazard container near the sink.",
-      "If any chemical spill occurs during the experiment, notify your laboratory supervisor immediately for assistance."
+      "Our lab session starts at nine today.",
+      "Store your backpacks inside the hall lockers.",
+      "Safety goggles and lab coats are required inside here.",
+      "You will find clean glass slides inside the top wooden drawer.",
+      "Calibrate your microscope before checking tissue slides.",
+      "Dispose of all used pipettes inside the labeled biohazard bin near the sink.",
+      "If any chemical spill occurs, tell your lab supervisor right away for help."
     ]
   },
   {
@@ -24,13 +24,13 @@
     "speakerName": "Marcus (Head Librarian)",
     "speakerGender": "male",
     "sentences": [
-      "This floor houses the reference collection.",
-      "Our reference desk is located on this floor.",
-      "You can borrow up to ten books with your card.",
-      "Quiet individual study carrels are available on the third and fourth floors.",
-      "Group collaboration rooms must be reserved online at least one day in advance.",
-      "Our digital archive provides instant access to thousands of peer-reviewed academic journals and historical newspapers.",
-      "If you need help locating rare primary sources, please schedule a consultation with a research librarian."
+      "This floor holds all the reference books.",
+      "Our reference desk is right on this floor.",
+      "You can borrow up to ten books using your student card.",
+      "Quiet study carrels are open on the third floor today.",
+      "Group study rooms must be reserved online one day ahead.",
+      "Our digital archive gives quick access to academic journals and old papers.",
+      "If you need help finding rare sources, book a meeting with a research librarian."
     ]
   },
   {
@@ -41,13 +41,13 @@
     "speakerName": "Elena (Sustainability Coordinator)",
     "speakerGender": "female",
     "sentences": [
-      "Let's take a look at recycling.",
-      "Our campus is committed to reducing plastic waste.",
-      "Water refill stations have been installed in every building.",
-      "Please separate paper, aluminum cans, and glass into the blue bins.",
-      "Food scraps from the dining halls are collected daily for our compost garden.",
-      "Students who bring reusable coffee mugs to campus cafes receive a discount on every beverage.",
-      "Volunteers are invited to help plant native wildflowers behind the student union this Saturday morning."
+      "Let us look at campus recycling.",
+      "Our campus works hard to cut plastic waste.",
+      "Water refill stations are open in every building.",
+      "Please sort paper, metal cans, and glass into the large blue bins.",
+      "Food scraps from dining halls go straight to the compost garden.",
+      "Students who bring reusable coffee mugs to campus cafes get a drink discount.",
+      "Volunteers are welcome to plant native wildflowers behind the union this weekend."
     ]
   },
   {
@@ -58,12 +58,12 @@
     "speakerName": "Dr. Chen (Observatory Guide)",
     "speakerGender": "male",
     "sentences": [
-      "The dome opens just after sunset.",
-      "Please keep flashlights turned off inside the dome.",
+      "The dome opens right after sunset.",
+      "Please keep flashlights off inside the dome.",
       "Your eyes need several minutes to adjust to darkness.",
-      "Tonight our main telescope is pointed directly toward the Orion Nebula.",
-      "You can clearly observe four bright moons orbiting around the planet Jupiter.",
-      "The motorized dome rotates automatically throughout the evening to track celestial objects across the sky.",
+      "Tonight our main telescope points toward the Orion star cloud.",
+      "You can clearly see four bright moons around the planet Jupiter.",
+      "The motorized dome turns slowly all night to track stars moving across the sky.",
       "Before you leave tonight, feel free to pick up a monthly star chart by the exit."
     ]
   },
@@ -75,12 +75,12 @@
     "speakerName": "Clara (Museum Docent)",
     "speakerGender": "female",
     "sentences": [
-      "Our tour begins with the fossils.",
-      "Please stay behind the glass barriers at all times.",
-      "Flash photography is not permitted inside the fossil exhibition hall.",
-      "The dinosaur skeleton in the center was excavated in northern Montana.",
-      "Notice how the curved teeth were adapted for grinding tough fibrous plants.",
-      "Interactive touchscreens next to each display case explain how geological strata preserve ancient organisms.",
+      "Our museum tour starts with the fossils.",
+      "Please stay behind the glass barriers here.",
+      "Flash photos are not allowed inside the fossil hall room.",
+      "The large dinosaur frame was dug up in northern Montana.",
+      "Notice how the curved teeth were shaped for chewing tough green plants.",
+      "Touchscreens by each display case show how rock layers preserve ancient animals.",
       "Our guided tour will continue upstairs in ten minutes with a look at Ice Age mammals."
     ]
   },
@@ -92,13 +92,13 @@
     "speakerName": "David (Academic Advisor)",
     "speakerGender": "male",
     "sentences": [
-      "Have your student number ready today.",
-      "Course registration opens next Monday at eight o'clock.",
-      "Please review your degree audit before selecting your classes.",
-      "Every declared major requires at least two upper-level seminar courses.",
-      "Check the course catalog carefully to confirm you meet all required prerequisites.",
+      "Have your student number ready now.",
+      "Class sign-ups start next Monday at eight.",
+      "Please review your degree plan before picking all your classes.",
+      "Every major requires at least two upper-level classes.",
+      "Check the course catalog to confirm you meet all rules.",
       "If a lecture section is full, you can join the automated waitlist through the student portal.",
-      "Feel free to book an individual appointment with me if you are considering a summer internship."
+      "Feel free to book a meeting with me if you want to plan a summer internship."
     ]
   },
   {
@@ -109,13 +109,13 @@
     "speakerName": "Dr. Alvarez (Field Station Director)",
     "speakerGender": "female",
     "sentences": [
-      "We start our fieldwork tomorrow morning.",
-      "Low tide begins at seven tomorrow morning.",
-      "Please wear waterproof boots when walking across the rocks.",
-      "We will record water temperature and salinity at five tidal pools.",
-      "Never remove live sea stars or crabs from their natural rocky habitat.",
-      "Take detailed photographs of each specimen so we can classify the species back in the lab.",
-      "All field notebooks and water samples must be logged into the station database before dinner."
+      "We start our fieldwork in the morning.",
+      "Low tide starts at seven tomorrow.",
+      "Please wear waterproof boots while walking across the rocks.",
+      "We will check water heat and salt levels at five tide pools.",
+      "Never take live sea stars or crabs from their natural homes.",
+      "Take clear photos of each sample so we can sort the species back in the lab.",
+      "All field notebooks and water samples must be logged into our database before dinner."
     ]
   },
   {
@@ -126,13 +126,13 @@
     "speakerName": "Prof. Ross (Seminar Instructor)",
     "speakerGender": "male",
     "sentences": [
-      "Let's review the group presentation schedule.",
-      "Each research team will have twelve minutes total.",
-      "Please upload your slide deck before class on Tuesday.",
-      "Your presentation should analyze one recent case of market price regulation.",
-      "Make sure every team member speaks for an equal amount of time.",
-      "Include clear charts and statistical evidence from at least three peer-reviewed economics articles.",
-      "Following your presentation, the class will have five minutes to ask questions about your findings."
+      "Let us check the team talk schedule.",
+      "Each research team gets twelve minutes total.",
+      "Please upload your slide deck before our Tuesday morning class.",
+      "Your talk should review one recent case of market price rules.",
+      "Make sure each team member speaks for an equal share of time.",
+      "Include clear charts and data from at least three peer-reviewed economics papers.",
+      "After your team finishes, the class gets five minutes to ask questions on your findings."
     ]
   },
   {
@@ -143,13 +143,13 @@
     "speakerName": "Liam (Lab Director)",
     "speakerGender": "male",
     "sentences": [
-      "This workshop is open every weekday.",
-      "All students must sign in at the front desk.",
-      "Protective eyewear is mandatory near the laser cutting machines.",
-      "You can export your three-dimensional design files to a USB drive.",
-      "Always check that the printer bed is level before starting a print.",
-      "Please do not touch the heated nozzle while the printer is actively extruding plastic filament.",
-      "A student technician is on duty every afternoon to help you troubleshoot any hardware issues."
+      "This workshop opens every weekday.",
+      "All students must sign in at the desk.",
+      "Safety glasses are always required near the laser cutters.",
+      "You can save your three-dimensional design files to a drive.",
+      "Always check that the printer bed is flat before you start.",
+      "Please do not touch the hot nozzle while the printer is feeding plastic filament.",
+      "A student helper is on duty each afternoon to fix any hardware problems."
     ]
   },
   {
@@ -160,13 +160,13 @@
     "speakerName": "Ms. Bennett (Archive Curator)",
     "speakerGender": "female",
     "sentences": [
-      "Leave your bags outside the archive.",
-      "Food and beverages are strictly prohibited in here.",
+      "Please leave your bags outside the archive.",
+      "Food and drinks are not allowed in here.",
       "Please use only wooden pencils when taking research notes.",
-      "Ink pens could permanently damage the fragile nineteenth-century manuscript pages.",
-      "Place the foam book cradle on the table to support old bindings.",
-      "Turn each page slowly with clean, dry hands rather than wearing cotton archival gloves.",
-      "When you finish examining a manuscript, return the folder directly to the reading room supervisor."
+      "Ink pens could easily stain the fragile old book pages.",
+      "Place the foam book cradle on the table to hold old spines.",
+      "Turn each page slowly with clean, dry hands instead of wearing heavy cotton gloves.",
+      "When you finish reading a paper, hand the folder back to the room supervisor."
     ]
   },
   {
@@ -178,13 +178,13 @@
     "speakerName": "Maya",
     "speakerGender": "female",
     "sentences": [
-      "Welcome to the recreation center.",
-      "The pool opens at seven every morning.",
-      "You can borrow a towel at the desk.",
-      "The changing rooms are just beyond those blue doors.",
-      "Please leave your shoes in a locker before entering the pool area.",
+      "Our tour starts at the main sports center.",
+      "The pool opens at seven each morning.",
+      "You can borrow a clean cotton towel at the front desk.",
+      "The locker rooms are located right beyond those bright blue doors.",
+      "Leave your shoes in a locker before entering the pool.",
       "If you forget your membership card, the receptionist can look up your name.",
-      "Anyone who wants to join a swimming class should complete the form by Friday afternoon."
+      "Anyone who wants to join a swimming class should complete the form by Friday noon."
     ]
   },
   {
@@ -196,13 +196,13 @@
     "speakerName": "Peter",
     "speakerGender": "male",
     "sentences": [
-      "The musicians will arrive soon.",
-      "Please put these chairs in two rows.",
-      "Each musician needs a stand for the music.",
-      "The extra stands are in the room behind the stage.",
-      "Once the piano is in place, we can check the microphones.",
-      "During the rehearsal, please keep both doors closed so the hall stays quiet.",
-      "Before the audience comes in, make sure every instrument case has been moved off the stage."
+      "The musicians will arrive very soon.",
+      "Please set these chairs in two neat straight rows.",
+      "Every player needs a tall stand for the sheet music.",
+      "All of the extra stands are in the room behind the stage.",
+      "Once the grand piano is set, we can test the microphones.",
+      "During the rehearsal, please keep both doors closed so the hall stays completely quiet.",
+      "Before the crowd arrives, make sure every instrument case is moved off the stage."
     ]
   },
   {
@@ -216,11 +216,11 @@
     "sentences": [
       "Your table is beside the entrance.",
       "Each seller gets a sign and two chairs.",
-      "Please write your prices clearly on the sign.",
-      "Customers can pay with cash or use a bank card.",
-      "Let me know if you need more paper bags during the morning.",
-      "When the bell rings at noon, volunteers will bring lunch to your table.",
-      "At the end of the day, please return the chairs to the tent near the fountain."
+      "Please write all of your prices clearly on the wooden market sign.",
+      "Shoppers can pay with cash or swipe a regular bank card.",
+      "Let me know if you need more brown paper bags this morning.",
+      "When the noon bell rings outside, volunteers will bring lunch to your market table.",
+      "At the end of the day, please return all chairs to the white tent near the fountain."
     ]
   },
   {
@@ -232,13 +232,13 @@
     "speakerName": "Daniel",
     "speakerGender": "male",
     "sentences": [
-      "Our walk begins at the bridge.",
+      "Our walk begins at the wooden bridge.",
       "Please stay on the narrow wooden path.",
-      "Several kinds of birds nest among these tall grasses.",
-      "The best place to watch them is across the pond.",
-      "As we approach the water, try to keep your voices low.",
-      "You may borrow a pair of binoculars from the guide at the next stop.",
-      "If you notice a bird that you cannot identify, write down its size and color."
+      "Many kinds of wild birds build nests among these tall green grasses.",
+      "The best place to watch them is right across the quiet pond.",
+      "As we approach the water, try to keep your voices quiet.",
+      "You may borrow a pair of field binoculars from the guide at the next stop.",
+      "If you spot a bird that you cannot name, write down its size and feather color."
     ]
   },
   {
@@ -250,13 +250,13 @@
     "speakerName": "Elena",
     "speakerGender": "female",
     "sentences": [
-      "This studio has two microphones.",
-      "The headphones hang beside the control panel.",
-      "Adjust your chair until you can sit comfortably.",
-      "Speak a few words while I check the sound level.",
-      "We will record a short introduction before the first guest arrives.",
+      "This studio has two new microphones.",
+      "The headphones hang beside the control board.",
+      "Adjust your chair height until you can sit comfortably.",
+      "Say a few words while I test the sound level on screen.",
+      "We will tape a short intro before the first guest arrives.",
       "If you make a mistake, pause for a moment and repeat the entire sentence.",
-      "After the interview is over, save a copy of the recording on your own computer."
+      "After the talk ends, save a copy of the audio file on your own computer."
     ]
   },
   {
@@ -269,12 +269,12 @@
     "speakerGender": "male",
     "sentences": [
       "Our first visitors arrive at ten.",
-      "Each family will bring a historical photograph.",
-      "Please give every visitor a separate registration form.",
-      "Ask where the picture was taken and who appears in it.",
-      "Some visitors may prefer to tell their stories in another language.",
-      "An interpreter will be available throughout the afternoon for anyone who requests assistance.",
-      "Before displaying a photograph online, confirm that the owner has given us permission to share it."
+      "Each family brings an old photograph.",
+      "Please hand every visitor a separate check-in form.",
+      "Ask where the photo was taken and who appears in it.",
+      "Some guests may prefer to share their stories in their own tongue.",
+      "An interpreter will be on hand all afternoon for anyone who needs some help.",
+      "Before posting a photo online, make sure the owner has agreed to let us share it."
     ]
   }
 ]

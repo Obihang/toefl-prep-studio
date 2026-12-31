@@ -1,6 +1,26 @@
 import { canonicalizeTaskType, validateNormalizedTask } from './taskNormalizer';
 import { validateSceneMetadata } from './sceneMetadataValidator';
 
+export function countWordSyllables(raw: string): number {
+  const w = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!w) return 0;
+  if (/^\d+$/.test(w)) return w.length;
+  if (w.length <= 3) return 1;
+  let s = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
+  s = s.replace(/^y/, '');
+  const m = s.match(/[aeiouy]{1,2}/g);
+  return Math.max(1, m ? m.length : 1);
+}
+
+export function countSentenceSyllables(sentence: string): number {
+  const clean = String(sentence || '')
+    .replace(/^[A-Za-z\s.'-]+:\s*/, '')
+    .replace(/\|/g, ' ')
+    .trim();
+  if (!clean) return 0;
+  return clean.split(/\s+/).reduce((acc, w) => acc + countWordSyllables(w), 0);
+}
+
 /**
  * Quality gate validator to purge low-quality stubs and ensure 2026 ETS TOEFL iBT standards.
  */
@@ -81,6 +101,20 @@ export function isHighQualityTask(task: any, taskType: string): boolean {
       ).length;
       if (welcomeCount > 1) return false;
       if (task.sceneMetadata && !validateSceneMetadata(task.sceneMetadata)) return false;
+      const isCoachChunked = sentences.length > 7 || sentences.some((s: string) => String(s || '').includes('|'));
+      if (!isCoachChunked && sentences.length === 7) {
+        const syllableRanges: Array<[number, number]> = [
+          [9, 11], [9, 11],
+          [14, 16], [14, 16], [14, 16],
+          [19, 23], [19, 23],
+        ];
+        const syllablesOk = sentences.every((s: string, idx: number) => {
+          const syl = countSentenceSyllables(String(s || ''));
+          const [min, max] = syllableRanges[idx];
+          return syl >= min && syl <= max;
+        });
+        if (!syllablesOk) return false;
+      }
       return (
         sentences.length >= 7 &&
         sentences.every((s: string) => countWords(String(s || '').replace(/\|/g, ' ')) >= 5) &&
