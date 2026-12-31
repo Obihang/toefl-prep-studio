@@ -1,3 +1,4 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
 import { DailyProgress } from './history/DailyProgress';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -535,7 +536,7 @@ export const ScoreHistoryModal: React.FC<Props> = ({ isOpen, onClose, onResetPro
                   No Official Exam Mode section practice attempts recorded yet. Complete a task in 🎯 Official Exam Mode to see your score analysis here!
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-xl overflow-hidden max-h-96 overflow-y-auto">
+                <div className="border border-slate-200 rounded-xl max-h-96 overflow-auto">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 sticky top-0 z-10">
                       <tr>
@@ -551,7 +552,7 @@ export const ScoreHistoryModal: React.FC<Props> = ({ isOpen, onClose, onResetPro
                       {history.map((rec) => {
                         const scaled30 = typeof rec.scaledScore30 === 'number' ? rec.scaledScore30 : Math.min(30, Number(rec.score || 0));
                         const band = rec.bandScore6 ?? convertScaledToBand6(scaled30, rec.section);
-                        const hasSavedResponse = Boolean(rec.studentResponse && rec.studentResponse.trim().length > 0);
+                        const hasSavedResponse = Boolean(rec.studentResponse?.trim());
                         const isExpanded = expandedRecordId === rec.id;
                         const grammarErrors = Array.isArray(rec.grammarErrors) ? rec.grammarErrors : [];
                         return (
@@ -577,32 +578,31 @@ export const ScoreHistoryModal: React.FC<Props> = ({ isOpen, onClose, onResetPro
                                 {scaled30} / 30
                               </td>
                               <td className="py-2 px-3 text-right whitespace-nowrap">
-                                {hasSavedResponse ? (
                                   <button
                                     type="button"
                                     onClick={() => setExpandedRecordId(isExpanded ? null : rec.id)}
                                     className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors cursor-pointer"
                                   >
                                     <FileText className="w-3 h-3 text-teal-700" />
-                                    <span>{isExpanded ? 'Hide Saved Response' : '📄 View Saved Response'}</span>
+                                    <span>{isExpanded ? 'Hide review' : 'View / share'}</span>
                                     {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                                   </button>
-                                ) : (
-                                  <span className="text-[11px] text-slate-300">—</span>
-                                )}
                               </td>
                             </tr>
-                            {hasSavedResponse && isExpanded && (
+                            {isExpanded && (
                               <tr className="bg-slate-50/80">
                                 <td colSpan={6} className="p-4 border-t border-slate-200">
                                   <div className="space-y-4">
+                                    <QuestionReviewActions record={rec} />
+                                    {rec.reviewContext && <p className="whitespace-pre-wrap leading-relaxed">{rec.reviewContext}</p>}
+                                    {rec.gradingNotes && <p className="whitespace-pre-wrap leading-relaxed">{rec.gradingNotes}</p>}
                                     {rec.feedbackSummary && (
                                       <div className="text-xs text-slate-700 bg-white border border-slate-200 rounded-lg p-3 leading-relaxed">
                                         <span className="font-bold text-slate-900 mr-1.5">Evaluation Summary:</span>
                                         {rec.feedbackSummary}
                                       </div>
                                     )}
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    {hasSavedResponse && <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                       <div className="space-y-1.5">
                                         <div className="flex items-center justify-between">
                                           <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-800">
@@ -624,7 +624,7 @@ export const ScoreHistoryModal: React.FC<Props> = ({ isOpen, onClose, onResetPro
                                           </div>
                                         </div>
                                       )}
-                                    </div>
+                                    </div>}
                                     {grammarErrors.length > 0 && (
                                       <div className="space-y-2">
                                         <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-700">

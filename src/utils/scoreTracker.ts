@@ -17,6 +17,8 @@ export interface PracticeRecord {
   bandScore6?: number; // Official updated TOEFL 1.0 - 6.0 band scale
   timeSpentSeconds: number;
   reviewContext?: string;
+  gradingNotes?: string;
+  wordCount?: number;
   answers?: import('./dailyProgress').AnswerDetail[];
   studentResponse?: string;
   feedbackSummary?: string;

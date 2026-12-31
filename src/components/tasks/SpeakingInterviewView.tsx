@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import { gradingDetails, type ReviewAttempt } from '../../utils/questionReview';
 import { interviewPrompt } from '../../utils/interviewPrompt';
 import { useAttemptTiming } from '../useAttemptTiming';
 import { InterviewerAvatar } from './InterviewerAvatar';
@@ -496,7 +498,40 @@ export const SpeakingInterviewView: React.FC<Props> = ({
 
     if (taskSessionIdRef.current !== gradeSession) return;
     if (evalData) {
-      setEvaluationResult({ ...evalData, submissionData });
+      const scaled = evalData.scaledScore ?? localBaseline.scaledScore;
+      const band6 = evalData.bandScore6 ?? localBaseline.bandScore6;
+
+      const formattedTranscript = submissionData
+        .map(
+          (s, idx) =>
+            `Q${idx + 1}: ${s.question}\nResponse: ${s.studentResponse?.trim() || '(No response recorded)'}`
+        )
+        .join('\n\n');
+
+      const review: ReviewAttempt = {
+        ...gradingDetails(evalData),
+        taskType: 'speaking-interview',
+        taskTitle: task.title,
+        section: 'Speaking',
+        score: scaled,
+        maxScore: 30,
+        scaledScore30: scaled,
+        bandScore6: band6,
+        ...timing,
+        studentResponse: formattedTranscript,
+        feedbackSummary:
+          evalData.summary ||
+          `Speaking Interview: Band ${band6.toFixed(1)}/6.0 · Raw Rubric: ${
+            evalData.rawRubricScore ?? evalData.bandScore
+          }/5.0 (${evalData.performanceLevel})`,
+        grammarErrors: Array.isArray(evalData.corrections)
+          ? evalData.corrections
+          : Array.isArray(evalData.grammarErrors)
+          ? evalData.grammarErrors
+          : [],
+        modelAnswer: evalData.modelBand6Rewrite || evalData.exemplar || '',
+      };
+      setEvaluationResult({ ...evalData, submissionData, review });
 
       if (Array.isArray(evalData.corrections)) {
         for (const correction of evalData.corrections) {
@@ -513,38 +548,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         }
       }
 
-      const scaled = evalData.scaledScore ?? localBaseline.scaledScore;
-      const band6 = evalData.bandScore6 ?? localBaseline.bandScore6;
-
-      const formattedTranscript = submissionData
-        .map(
-          (s, idx) =>
-            `Q${idx + 1}: ${s.question}\nResponse: ${s.studentResponse?.trim() || '(No response recorded)'}`
-        )
-        .join('\n\n');
-
-      savePracticeRecord({
-        taskType: 'speaking-interview',
-        taskTitle: task.title,
-        section: 'Speaking',
-        score: scaled,
-        maxScore: 30,
-        scaledScore30: scaled,
-        bandScore6: band6,
-        ...timing,
-        studentResponse: formattedTranscript,
-        feedbackSummary:
-          evalData.summary ||
-          `Speaking Interview: Band ${band6.toFixed(1)}/6.0 · Raw Rubric: ${
-            evalData.rawRubricScore ?? evalData.bandScore
-          }/4.0 (${evalData.performanceLevel})`,
-        grammarErrors: Array.isArray(evalData.corrections)
-          ? evalData.corrections
-          : Array.isArray(evalData.grammarErrors)
-          ? evalData.grammarErrors
-          : [],
-        modelAnswer: evalData.modelBand6Rewrite || evalData.exemplar || '',
-      });
+      savePracticeRecord(review);
 
       if (!hasCompletedRef.current) {
         hasCompletedRef.current = true;
@@ -1379,6 +1383,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
             </div>
           )}
 
+          {evaluationResult?.review && <QuestionReviewActions record={evaluationResult.review} />}
           <SpeakingEvaluationCard
             evaluationResult={evaluationResult}
             task={task}

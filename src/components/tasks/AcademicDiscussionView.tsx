@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import { gradingDetails, type ReviewAttempt } from '../../utils/questionReview';
 import { useAttemptTiming } from '../useAttemptTiming';
 import React, { useState, useEffect } from 'react';
 import { AcademicDiscussionTask } from '../../data/curatedQuestions';
@@ -243,25 +245,18 @@ export const AcademicDiscussionView: React.FC<Props> = ({
     }
 
     if (evalData) {
-      setEvalResult(evalData);
-
-      if (evalData.corrections) {
-        for (const correction of evalData.corrections) {
-          await saveMistake(
-            `${task.title || task.id} (Academic Discussion)`,
-            'Academic Discussion',
-            correction.original,
-            correction.corrected,
-            correction.explanation
-          );
-        }
-      }
-
       const scaled = evalData.scaledScore ?? localBaseline.scaledScore;
       const band6 = evalData.bandScore6 ?? localBaseline.bandScore6;
 
-      savePracticeRecord({
-        reviewContext: [task.professorPrompt, task.s1?.text, task.s2?.text].join('\n'),
+      const review: ReviewAttempt = {
+        ...gradingDetails(evalData),
+        wordCount,
+        reviewContext: [
+          (task.professorName || 'Professor') + ': ' + task.professorPrompt,
+          task.s1?.text && (task.s1.name || 'Student A') + ': ' + task.s1.text,
+          task.s2?.text && (task.s2.name || 'Student B') + ': ' + task.s2.text,
+          task.question,
+        ].filter(Boolean).join('\n\n'),
         taskType: 'academic-discussion',
         taskTitle: task.title,
         section: 'Writing',
@@ -285,7 +280,22 @@ export const AcademicDiscussionView: React.FC<Props> = ({
           (task as any).modelResponse ||
           (task as any).sampleAnswer ||
           '',
-      });
+      };
+      setEvalResult({ ...evalData, review });
+
+      if (evalData.corrections) {
+        for (const correction of evalData.corrections) {
+          await saveMistake(
+            `${task.title || task.id} (Academic Discussion)`,
+            'Academic Discussion',
+            correction.original,
+            correction.corrected,
+            correction.explanation
+          );
+        }
+      }
+
+      savePracticeRecord(review);
 
       onComplete?.(scaled);
     }
@@ -649,6 +659,7 @@ export const AcademicDiscussionView: React.FC<Props> = ({
           </div>
 
           {/* Criteria Grid */}
+          <QuestionReviewActions record={evalResult.review} />
           {Array.isArray(evalResult.criteria) && evalResult.criteria.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {evalResult.criteria.map((crit: any, i: number) => (

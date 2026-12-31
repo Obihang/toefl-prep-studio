@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import { gradingDetails, type ReviewAttempt } from '../../utils/questionReview';
 import { useAttemptTiming } from '../useAttemptTiming';
 import React, { useState, useEffect } from 'react';
 import { WriteEmailTask } from '../../data/curatedQuestions';
@@ -260,25 +262,14 @@ export const WriteEmailView: React.FC<Props> = ({
     }
 
     if (evalData) {
-      setEvalResult(evalData);
-
-      if (evalData.corrections) {
-        for (const correction of evalData.corrections) {
-          await saveMistake(
-            `${task.title || task.id} (Email Writing)`,
-            'Write an Email',
-            correction.original,
-            correction.corrected,
-            correction.explanation
-          );
-        }
-      }
-
       const scaled = evalData.scaledScore ?? localBaseline.scaledScore;
       const band6 = evalData.bandScore6 ?? localBaseline.bandScore6;
 
-      savePracticeRecord({
-        reviewContext: [task.situation, ...(task.goals || [])].join('\n'),
+      const review: ReviewAttempt = {
+        ...gradingDetails(evalData),
+        wordCount,
+        reviewContext: [task.situation, 'Recipient: ' + task.recipient,
+          ...(task.goals || []).map((goal: string, i: number) => (i + 1) + '. ' + goal)].join('\n'),
         taskType: 'write-email',
         taskTitle: task.title,
         section: 'Writing',
@@ -302,7 +293,22 @@ export const WriteEmailView: React.FC<Props> = ({
           (task as any).modelResponse ||
           (task as any).sampleAnswer ||
           '',
-      });
+      };
+      setEvalResult({ ...evalData, review });
+
+      if (evalData.corrections) {
+        for (const correction of evalData.corrections) {
+          await saveMistake(
+            `${task.title || task.id} (Email Writing)`,
+            'Write an Email',
+            correction.original,
+            correction.corrected,
+            correction.explanation
+          );
+        }
+      }
+
+      savePracticeRecord(review);
       onComplete?.(scaled);
     }
     setIsEvaluating(false);
@@ -665,6 +671,7 @@ export const WriteEmailView: React.FC<Props> = ({
           </div>
 
           {/* Criteria Grid */}
+          <QuestionReviewActions record={evalResult.review} />
           {Array.isArray(evalResult.criteria) && evalResult.criteria.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {evalResult.criteria.map((crit: any, i: number) => (
