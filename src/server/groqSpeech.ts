@@ -162,53 +162,74 @@ export async function callGroqSpeech(options: {
   const fallbackVoice = isFemale ? GROQ_FEMALE_VOICES[0] : GROQ_MALE_VOICES[0];
 
   const doFetchSegment = async (v: string, segmentText: string): Promise<Buffer> => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const maxAttempts = 3;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 25000);
 
-    try {
-      const res = await fetch('https://api.groq.com/openai/v1/audio/speech', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${cleanKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          input: segmentText,
-          voice: v,
-          response_format: 'wav',
-        }),
-        signal: controller.signal,
-      });
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/audio/speech', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cleanKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model,
+            input: segmentText,
+            voice: v,
+            response_format: 'wav',
+          }),
+          signal: controller.signal,
+        });
 
-      if (!res.ok) {
-        const errText = await res.text();
-        const lowerErr = errText.toLowerCase();
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          const lowerErr = errText.toLowerCase();
 
-        if (res.status === 403 || (res.status === 400 && lowerErr.includes('terms'))) {
+          if (res.status === 403 || (res.status === 400 && lowerErr.includes('terms'))) {
+            throw Object.assign(
+              new Error("Groq voice model terms must be accepted once in the Groq console."),
+              { code: 'TTS_TERMS_REQUIRED', status: res.status }
+            );
+          }
+
+          if (res.status === 400 && lowerErr.includes('voice')) {
+            throw Object.assign(new Error(`Invalid voice: ${v}`), { isVoiceError: true, status: 400 });
+          }
+
+          if ((res.status === 429 || res.status >= 500) && attempt < maxAttempts - 1) {
+            const retryAfterHdr = Number(res.headers.get('retry-after'));
+            const waitMs =
+              Number.isFinite(retryAfterHdr) && retryAfterHdr > 0
+                ? Math.min(retryAfterHdr * 1000, 3000)
+                : 800 * (attempt + 1);
+            await new Promise((r) => setTimeout(r, waitMs));
+            continue;
+          }
+
           throw Object.assign(
-            new Error("Groq voice model terms must be accepted once in the Groq console."),
-            { code: 'TTS_TERMS_REQUIRED', status: res.status }
+            new Error(`Groq HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ''}`),
+            { code: 'SPEECH_UNAVAILABLE', status: res.status }
           );
         }
 
-        if (res.status === 400 && lowerErr.includes('voice')) {
-          throw Object.assign(new Error(`Invalid voice: ${v}`), { isVoiceError: true, status: 400 });
+        const arrayBuffer = await res.arrayBuffer();
+        return Buffer.from(arrayBuffer);
+      } catch (err: any) {
+        if (err?.code === 'TTS_TERMS_REQUIRED' || err?.isVoiceError || err?.code === 'SPEECH_UNAVAILABLE') {
+          throw err;
         }
-
-        throw Object.assign(new Error('SPEECH_UNAVAILABLE'), { code: 'SPEECH_UNAVAILABLE', status: res.status });
+        if (attempt < maxAttempts - 1) {
+          await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+          continue;
+        }
+        throw Object.assign(new Error(err?.message || 'SPEECH_UNAVAILABLE'), { code: 'SPEECH_UNAVAILABLE' });
+      } finally {
+        clearTimeout(timer);
       }
-
-      const arrayBuffer = await res.arrayBuffer();
-      return Buffer.from(arrayBuffer);
-    } catch (err: any) {
-      if (err?.code === 'TTS_TERMS_REQUIRED' || err?.isVoiceError) {
-        throw err;
-      }
-      throw Object.assign(new Error('SPEECH_UNAVAILABLE'), { code: 'SPEECH_UNAVAILABLE' });
-    } finally {
-      clearTimeout(timer);
     }
+    throw Object.assign(new Error('SPEECH_UNAVAILABLE'), { code: 'SPEECH_UNAVAILABLE' });
   };
 
   const synthesizeAll = async (v: string) => {

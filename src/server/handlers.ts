@@ -823,7 +823,7 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
     }
     const groqTtsKey = requestedProvider === 'groq' ? ttsApiKey : '';
     const geminiTtsKey = requestedProvider === 'gemini' ? ttsApiKey
-      : requestedProvider === 'groq' && !lockVoice ? String(req.headers['x-tts-gemini-key'] || '').trim() : '';
+      : requestedProvider === 'groq' ? String(req.headers['x-tts-gemini-key'] || '').trim() : '';
     const useGroqTts = Boolean(groqTtsKey);
     const useGeminiTts = !useGroqTts && Boolean(geminiTtsKey);
     const cacheProviderTag = useGroqTts
@@ -952,11 +952,7 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
       }
     }
 
-    if (lockVoice && requestedProvider !== 'free' && !audioBuffer?.length) {
-      return res.status(503).json({ success: false, error: 'SET_VOICE_UNAVAILABLE' });
-    }
-
-    // Stage 2: Guaranteed Zero-Dependency Node fetch MP3 stream (Zero-key synthesis)
+    // Stage 2: Guaranteed Zero-Dependency Node fetch MP3 stream (Zero-key synthesis fallback)
     if (!audioBuffer || audioBuffer.length === 0) {
       const zeroKeyRes = await synthesizeWithZeroKeyFetch(cleanText, speakerName, gender, selectedVoice || customVoice);
       if (zeroKeyRes) {

@@ -193,7 +193,8 @@ export const ListenRepeatView: React.FC<Props> = ({
     if (lock.engine === 'device' || lock.engine === 'offline') return;
     let cancelled = false;
     void (async () => {
-      for (const sentence of task.sentences || []) {
+      for (let sIdx = 0; sIdx < (task.sentences || []).length; sIdx++) {
+        const sentence = task.sentences[sIdx];
         const text = parseDialogueLine(sentence).spokenText || stripSpeakerAndFormatting(sentence);
         for (const chunk of chunkTextForTTS(text)) {
           if (cancelled) return;
@@ -202,6 +203,9 @@ export const ListenRepeatView: React.FC<Props> = ({
           } else if (!await fetchCloudTtsAudio(chunk, gender, voiceId, lock).catch(() => null)) {
             return;
           }
+        }
+        if (sIdx < (task.sentences || []).length - 1 && !cancelled) {
+          await new Promise((r) => setTimeout(r, 250));
         }
       }
     })();
