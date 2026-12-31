@@ -564,7 +564,7 @@ export const OFFICIAL_LISTEN_REPEAT_SPEC = {
   sentencesPerSet: 7,
   cohesiveSingleSpeakerScenario: true,
   directListenerAddress: true,
-  wordCountProgression: '6-7 words (Sentence 1) up to 14-16 words (Sentence 7)',
+  syllableProgression: 'Approximate practice targets per sentence: 1-2: 9-11, 3-5: 14-16, 6-7: 19-23',
 } as const;
 
 export function canGenerateTask() {
@@ -643,7 +643,7 @@ export async function callBackendGenerate(
     : isListenRepeat
     ? {
         ...(basePromptData || {}),
-        ...OFFICIAL_LISTEN_REPEAT_SPEC,
+        ...(isCoachMode ? { cohesiveSingleSpeakerScenario: true, directListenerAddress: true } : OFFICIAL_LISTEN_REPEAT_SPEC),
         sentencesPerSet: isCoachMode ? 12 : OFFICIAL_LISTEN_REPEAT_SPEC.sentencesPerSet,
       }
     : basePromptData;

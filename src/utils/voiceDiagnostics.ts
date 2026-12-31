@@ -1,5 +1,5 @@
 // Diagnostic utility for Web Speech API and Neural Voice detection troubleshooting
-import { getStoredApiKey } from './apiKey';
+import { getTtsHeaders } from './apiKey';
 import { getAuthHeaders } from './apiKey';
 
 export interface VoiceDiagnosticResult {
@@ -73,7 +73,7 @@ export async function runVoiceDiagnostic(): Promise<VoiceDiagnosticResult> {
 }
 
 export async function runFullVoiceDiagnostic(): Promise<FullVoiceDiagnosticResult> {
-  const cloudApiKeyPresent = !!(getStoredApiKey('gemini') || getStoredApiKey('groq') || getStoredApiKey('openrouter'));
+  const cloudApiKeyPresent = Boolean(getTtsHeaders()['x-tts-api-key'] || getTtsHeaders()['x-tts-gemini-key']);
   let cloudEndpointReachable = false;
   let cloudTtsAuthenticatedAndWorking = false;
 
@@ -81,7 +81,7 @@ export async function runFullVoiceDiagnostic(): Promise<FullVoiceDiagnosticResul
     const authHdrs = await getAuthHeaders();
     const res = await fetch('/api/tts', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHdrs },
+      headers: { ...getTtsHeaders(), ...authHdrs },
       body: JSON.stringify({ text: 'Hello', voiceName: 'en-US-JennyNeural' }),
     });
     cloudEndpointReachable = true;

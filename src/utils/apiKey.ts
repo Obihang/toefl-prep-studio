@@ -358,10 +358,8 @@ export function getStoredTtsProvider(): string {
     ''
   ).trim();
   if (explicit) return explicit;
-  // Auto-use dedicated Groq STT key for TTS when configured (isolated from generation keys)
-  if ((localStorage.getItem('transcriber_groq_api_key') || '').trim()) {
-    return 'groq';
-  }
+  if (getStoredTtsApiKey('gemini')) return 'gemini';
+  if (getStoredTtsApiKey('groq')) return 'groq';
   return 'free';
 }
 
@@ -374,26 +372,15 @@ export function setStoredTtsProvider(provider: string): void {
 
 export function getStoredTtsApiKey(provider: string): string {
   if (typeof localStorage === 'undefined') return '';
-  const specificKey = (localStorage.getItem(`tts_api_key_${provider}`) || localStorage.getItem('tts_api_key') || '').trim();
-  if (specificKey) return specificKey;
-
-  if (provider === 'groq') {
-    // Reuse dedicated Groq STT key; never touch question-generation keys
-    return (localStorage.getItem('transcriber_groq_api_key') || '').trim();
-  }
-  if (provider === 'gemini') {
-    // Reuse dedicated Gemini STT key; strictly isolated from question-generation keys
-    return (localStorage.getItem('transcriber_gemini_api_key') || '').trim();
-  }
-  if (provider === 'openai') {
-    return (localStorage.getItem('toefl_key_openai') || '').trim();
-  }
-  return '';
+  return (localStorage.getItem(`tts_api_key_${provider}`) || '').trim();
 }
 
 export function setStoredTtsApiKey(provider: string, key: string): void {
   if (typeof localStorage === 'undefined') return;
-  localStorage.setItem(`tts_api_key_${provider}`, key.trim());
+  const slot = `tts_api_key_${provider}`;
+  if (key.trim()) localStorage.setItem(slot, key.trim());
+  else localStorage.removeItem(slot);
+  resetTtsQuotaBlock();
 }
 
 export function getStoredTtsBaseUrl(provider: string): string {
@@ -404,6 +391,24 @@ export function getStoredTtsBaseUrl(provider: string): string {
 export function setStoredTtsBaseUrl(provider: string, url: string): void {
   if (typeof localStorage === 'undefined') return;
   localStorage.setItem(`tts_base_url_${provider}`, url.trim());
+}
+
+// Keep generation, synthesis and transcription credentials on separate request paths.
+export function getTtsHeaders(provider = getStoredTtsProvider()): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'x-tts-provider': provider,
+  };
+  if (provider === 'free') return headers;
+  const key = getStoredTtsApiKey(provider);
+  const baseUrl = getStoredTtsBaseUrl(provider);
+  if (key) headers['x-tts-api-key'] = key;
+  if (baseUrl) headers['x-tts-base-url'] = baseUrl;
+  if (provider === 'groq') {
+    const fallback = getStoredTtsApiKey('gemini');
+    if (fallback) headers['x-tts-gemini-key'] = fallback;
+  }
+  return headers;
 }
 
 export function getApiHeaders(): Record<string, string> {
@@ -421,14 +426,10 @@ export function getApiHeaders(): Record<string, string> {
     }
   }
 
-  const voiceKey = getStoredVoiceKey();
   const baseUrl = getStoredBaseUrl();
   const model = getStoredModel();
   const roles = getStoredRoles(provider);
   const audio8Url = getStoredAudio8Url();
-  const ttsProvider = getStoredTtsProvider();
-  const ttsApiKey = getStoredTtsApiKey(ttsProvider);
-  const ttsBaseUrl = getStoredTtsBaseUrl(ttsProvider);
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -441,10 +442,6 @@ export function getApiHeaders(): Record<string, string> {
     if (provider === 'gemini') {
       headers['x-gemini-api-key'] = key;
     }
-  }
-
-  if (voiceKey) {
-    headers['x-voice-api-key'] = voiceKey;
   }
 
   if (baseUrl) {
@@ -465,23 +462,6 @@ export function getApiHeaders(): Record<string, string> {
 
   if (audio8Url) {
     headers['x-audio8-url'] = audio8Url;
-  }
-
-  if (ttsProvider) {
-    headers['x-tts-provider'] = ttsProvider;
-  }
-
-  if (ttsApiKey) {
-    headers['x-tts-api-key'] = ttsApiKey;
-  }
-
-  if (ttsBaseUrl) {
-    headers['x-tts-base-url'] = ttsBaseUrl;
-  }
-
-  const ttsGeminiKey = getStoredTtsApiKey('gemini');
-  if (ttsGeminiKey) {
-    headers['x-tts-gemini-key'] = ttsGeminiKey;
   }
 
   // Pass ALL configured keys in headers for dynamic backend failover
@@ -572,7 +552,9 @@ export function getStoredTranscriberKey(provider?: TranscriberProvider): string 
 
 export function setStoredTranscriberKey(key: string, provider: 'groq' | 'gemini'): void {
   if (typeof localStorage === 'undefined') return;
-  localStorage.setItem(`transcriber_${provider}_api_key`, key.trim());
+  const slot = `transcriber_${provider}_api_key`;
+  if (key.trim()) localStorage.setItem(slot, key.trim());
+  else localStorage.removeItem(slot);
 }
 
 import { safeFetchJson } from './apiHelper';

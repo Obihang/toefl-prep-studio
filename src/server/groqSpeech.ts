@@ -143,6 +143,7 @@ export async function callGroqSpeech(options: {
   apiKey: string;
   text: string;
   voiceName?: string;
+  lockVoice?: boolean;
   model?: string;
 }): Promise<{ audioBase64: string; mimeType: string; modelUsed: string }> {
   const { apiKey, text, voiceName, model = 'canopylabs/orpheus-v1-english' } = options;
@@ -226,7 +227,7 @@ export async function callGroqSpeech(options: {
   try {
     return await synthesizeAll(initialVoice);
   } catch (err: any) {
-    if (err?.isVoiceError && initialVoice !== fallbackVoice) {
+    if (!options.lockVoice && err?.isVoiceError && initialVoice !== fallbackVoice) {
       return await synthesizeAll(fallbackVoice);
     }
     throw err;

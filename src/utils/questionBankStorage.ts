@@ -30,7 +30,7 @@ import {
   DocumentSnapshot,
 } from 'firebase/firestore';
 import { getPracticeHistory, getCompletedQuestionIds } from './scoreTracker';
-import { getAuthHeaders, getScholarUsername, getApiHeaders } from './apiKey';
+import { getAuthHeaders, getScholarUsername, getTtsHeaders } from './apiKey';
 import { parseDialogueLine, DialogueVoiceManager } from './voices';
 import { stripSpeakerAndFormatting } from './audioSpeech';
 import { TASK_DEFINITIONS, getSectionForTaskType } from '../types/taskTypes';
@@ -2710,7 +2710,7 @@ export async function triggerBackgroundPrefetchIfNeeded(
           if (canonicalType === 'listening-dialogue' || canonicalType === 'listen-repeat') {
             try {
               const authHdrs = await getAuthHeaders();
-              const headers = { ...getApiHeaders(), ...authHdrs };
+              const headers = { ...getTtsHeaders(), ...authHdrs };
 
               if (
                 canonicalType === 'listening-dialogue' &&

@@ -24,7 +24,7 @@ import {
   transcribeAudioBlob,
   prefetchSpeechAudio,
   stripSpeakerAndFormatting,
-  pickRandomVoice,
+  getPracticeVoice,
   inferGenderFromSpeaker,
 } from '../../utils/audioSpeech';
 import { filterWhisperHallucinations, detectFillerWords } from '../../utils/audio/fluencyMetrics';
@@ -193,7 +193,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
       explicitGender === 'male' || explicitGender === 'female'
         ? explicitGender
         : inferGenderFromSpeaker(`${interviewerName} ${task.context || ''}`);
-    return pickRandomVoice(inferred || undefined);
+    return getPracticeVoice(inferred || undefined);
   }, [task.id, task.title, interviewerName, (task as any).interviewerGender, task.context]);
 
   const interviewerGender = interviewerVoiceInfo.gender;
@@ -358,7 +358,7 @@ export const SpeakingInterviewView: React.FC<Props> = ({
               setLoadingAudioIdx(null);
               if (autoStartRef.current && viewModeRef.current === 'practice') {
                 void prewarmMicrophoneStream();
-                await playRecordingBeep();
+                if (coachMode) await playRecordingBeep();
                 if (
                   playbackSessionIdRef.current === currentSession &&
                   viewModeRef.current === 'practice'

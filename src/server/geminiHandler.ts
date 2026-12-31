@@ -1,3 +1,4 @@
+import { validateSceneMetadata } from '../utils/sceneMetadataValidator';
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { resolveModelChains, getModelsForRole } from './modelRoles';
@@ -170,6 +171,7 @@ const Schemas = {
     speakerName: z.string().default('Sarah (student)'),
     speakerGender: z.string().default('female'),
     sentences: z.array(z.string()),
+    sceneMetadata: z.unknown().optional(),
   }),
   speakingInterview: z.object({
     title: z.string(),
@@ -179,6 +181,8 @@ const Schemas = {
     questions: z.array(
       z.object({
         question: z.string(),
+        spokenIntro: z.string().optional(),
+        transitionCue: z.string().optional(),
         prepTimeSeconds: z.number(),
         responseTimeSeconds: z.number(),
         suggestedPoints: z.array(z.string()),
@@ -600,7 +604,7 @@ function normalizeListenRepeat(data: any) {
     if (sentences.some((s: string) => s.trim().split(/\s+/).length < 5 || s.includes('|')))
       throw new Error('Invalid exam repeat sentence');
   }
-  return { title, speakerName, speakerGender, sentences };
+  return { title, speakerName, speakerGender, sentences, sceneMetadata: validateSceneMetadata(data.sceneMetadata) ?? undefined };
 }
 
 function normalizeSpeakingInterview(data: any) {
@@ -646,6 +650,8 @@ function normalizeSpeakingInterview(data: any) {
       : undefined;
     return {
       question: qText,
+      ...(idx === 0 && typeof q.spokenIntro === 'string' ? { spokenIntro: q.spokenIntro.trim() } : {}),
+      ...(idx > 0 && typeof q.transitionCue === 'string' ? { transitionCue: q.transitionCue.trim() } : {}),
       prepTimeSeconds: prepTime,
       responseTimeSeconds: respTime,
       suggestedPoints,
@@ -1176,7 +1182,7 @@ COACH & MARATHON SPECIFICATIONS:
 Return JSON with title, speakerName, speakerGender ("male" or "female") and sentences (12 chunked strings).`;
         }
         return `Create an original TOEFL Listen and Repeat practice set for ${levelDesc}. Topic: ${top}.
-One speaker addresses the listener in one realistic situation (e.g., operating an appliance, kitchen prep, transit station, museum tour, sports check-in, customer service, library, community center, campus services, music studio, workplace safety, lab equipment, self-service kiosk). Write exactly seven distinct spoken sentences in a coherent sequence. Each is heard once and repeated verbatim. Start with a short, clear sentence (6-8 words). Gradually increase memory load with details, modifiers and clauses (9-12w in middle, 13-18w by sentence 7), keeping each sentence natural to say in one breath. No fixed word counts, numbered labels, chunk marks or stage directions.
+One speaker addresses the listener in one realistic situation (e.g., operating an appliance, kitchen prep, transit station, museum tour, sports check-in, customer service, library, community center, campus services, music studio, workplace safety, lab equipment, self-service kiosk). Write exactly seven distinct spoken sentences in a coherent sequence. Each is heard once and repeated verbatim. Use approximate spoken syllable targets for practice: 9-11 each for lines 1-2, 14-16 for lines 3-5, 19-23 for lines 6-7. Use at least five words per line. Build from a simple statement to two linked phrases, then a condition or reason. Prefer familiar words and natural rhythm over exact counts. No fixed word counts, numbered labels, chunk marks or stage directions.
 Open with ${pick(['a location','an immediate instruction','a schedule update','a practical observation','a short introduction'])}. Finish with ${pick(['a deadline','a conditional instruction','a reason for a rule','a reminder about a location','a practical consequence'])}. NEVER begin with "Welcome to" or stock greetings.
 ALSO create a custom synchronized SVG scene in "sceneMetadata":
 - Set "sceneId": "custom", "theme": "${top}", "title": "Short scene title"
@@ -1197,7 +1203,7 @@ COACH & MARATHON SPECIFICATIONS:
 Return JSON format: {"title": "Marathon Interview Simulation", "context": "Brief interviewer introduction", "interviewerName": "Prof. Lee (Male)", "interviewerGender": "male", "questions": [{"question": "Q1...", "prepTimeSeconds": 15, "responseTimeSeconds": 90, "suggestedPoints": ["Point 1", "Point 2"], "sampleAnswer": "70-85 word first-person response with a specific personal example...", "speakingFormula": ["Step 1...", "Step 2...", "Step 3..."], "topicVocabulary": ["phrase 1", "phrase 2", "phrase 3"], "sentenceStarters": ["From my perspective, ...", "For instance, ..."]}]}`;
         }
         return `Create an original TOEFL Take an Interview practice set for ${levelDesc}. Topic: ${top}.
-Introduce one accessible, everyday or campus interview topic (avoid making every interview about science or academic research). Ask exactly four distinct, connected questions progressing from personal experience (Q1) -> personal preference with "Why?" (Q2) -> broader opinion (Q3) -> argument/justification with explicit request for examples or reasons (Q4). Explore ${pick(['a trade-off','a change over time','different perspectives','a possible improvement','an unexpected effect'])}. Do not assume particular answers or specialist knowledge.
+Choose one familiar everyday topic related to the theme, such as a routine, hobby, trip or purchase. Ask exactly four connected but distinct questions. Use this sequence: ${pick(['past event, usual habit, preference, opinion','daily routine, past event, opinion, preference','preference, routine, preference, opinion','past event, past event, daily routine, opinion'])}. Give each a different focus. For an event ask what happened and how it turned out. For a routine ask what the listener usually does and why. For opinions or preferences ask for a choice and a reason. Use short conversational prompts that are clear on one hearing, with at most one related follow-up. Avoid specialist knowledge and assumptions about previous answers.
 Include prerecorded conversational framing that NEVER falsely claims to understand what the test-taker just said:
 - Q1: include "spokenIntro" (warm greeting + topic introduction, e.g., "Thank you for joining me today. I'd like to ask you about...")
 - Q2-Q4: include "transitionCue" (neutral prerecorded transition, e.g., "I see. Thank you. Next...", "Interesting. Now I'd like to hear your opinion...", "Thank you. I have one final question...")
@@ -1647,7 +1653,7 @@ export async function handleSynthesizeSpeech(
 export async function synthesizeGeminiTts(
   cleanText: string,
   apiKey: string,
-  options: { voiceName?: string; isMale?: boolean } = {}
+  options: { voiceName?: string; isMale?: boolean; lockVoice?: boolean } = {}
 ): Promise<{
   base64Audio: string;
   mimeType: string;
@@ -1676,7 +1682,7 @@ export async function synthesizeGeminiTts(
           {
             text: cleanText,
             speechMetadata: {
-              style: 'Clear, professional voice',
+              style: options.lockVoice ? 'One clear speaker with a consistent General American accent and steady pace' : 'Clear, professional voice',
             },
           },
         ],

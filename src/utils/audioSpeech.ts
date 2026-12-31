@@ -1,8 +1,5 @@
 import {
-  getApiHeaders,
-  getStoredProvider,
-  getStoredApiKey,
-  getStoredVoiceKey,
+  getTtsHeaders,
   getStoredTtsProvider,
   setStoredTtsProvider,
   getStoredTtsApiKey,
@@ -119,6 +116,10 @@ export function inferGenderFromSpeaker(speakerLabelOrName: string): 'male' | 'fe
   }
 
   return null;
+}
+
+export function getPracticeVoice(gender: 'male' | 'female' = 'female') {
+  return { gender, voiceId: gender === 'male' ? 'en-US-GuyNeural' : 'en-US-AriaNeural' };
 }
 
 export function pickRandomVoice(
@@ -374,10 +375,20 @@ export function chunkTextForTTS(
   return chunks.length > 0 ? chunks : [cleaned];
 }
 
-export function getCanonicalTtsCacheKey(voiceId: string, cleanChunk: string): string {
+export function createRepeatVoiceLock() {
+  const preferred = getStoredTtsProvider();
+  const provider = getStoredTtsApiKey(preferred) ? preferred
+    : preferred === 'groq' && getStoredTtsApiKey('gemini') ? 'gemini' : 'free';
+  return { provider, engine: getVoiceEngine(), device: {} as { voice?: SpeechSynthesisVoice } } as const;
+}
+type RepeatVoiceLock = ReturnType<typeof createRepeatVoiceLock>;
+
+export function getCanonicalTtsCacheKey(voiceId: string, cleanChunk: string, repeatVoice?: RepeatVoiceLock): string {
+  if (repeatVoice) return `repeat_v1_${repeatVoice.provider}_${voiceId}_${cleanChunk}`;
   const ttsProvider = getStoredTtsProvider();
-  const engineTag = ttsProvider && ttsProvider !== 'free' ? `${ttsProvider}_` : '';
-  return `cache_v5_${engineTag}${voiceId || 'default'}_${cleanChunk}`;
+  const engine = getStoredTtsApiKey(ttsProvider) ? ttsProvider
+    : ttsProvider === 'groq' && getStoredTtsApiKey('gemini') ? 'gemini' : 'edge';
+  return `cache_v6_${engine}_${voiceId || 'default'}_${cleanChunk}`;
 }
 
 /**
@@ -387,7 +398,8 @@ export function getCanonicalTtsCacheKey(voiceId: string, cleanChunk: string): st
 export async function fetchCloudTtsAudio(
   chunk: string,
   gender?: 'male' | 'female',
-  specificVoiceId?: string
+  specificVoiceId?: string,
+  repeatVoice?: RepeatVoiceLock
 ): Promise<{
   audioBuffer: AudioBuffer;
   engine: string;
@@ -402,20 +414,16 @@ export async function fetchCloudTtsAudio(
   const lockedVoice =
     specificVoiceId ||
     (gender === 'male' ? 'en-US-ChristopherNeural' : 'en-US-AriaNeural');
-  const provider = getStoredProvider();
-  const primaryKey = getCanonicalTtsCacheKey(lockedVoice, cleanChunk);
-  const legacyKey = `cache_${provider}_${lockedVoice}_${cleanChunk}`;
+  const primaryKey = getCanonicalTtsCacheKey(lockedVoice, cleanChunk, repeatVoice);
 
   // 1. Check in-memory AudioBuffer cache first
-  const memHit =
-    audioBufferMemoryCache.get(primaryKey) || audioBufferMemoryCache.get(legacyKey);
+  const memHit = audioBufferMemoryCache.get(primaryKey);
   if (memHit) {
     return { audioBuffer: memHit, engine: 'Cached Neural TTS' };
   }
 
   // 1b. Check in-memory audioBlobCache Map
-  const memBlobHit =
-    audioBlobCache.get(primaryKey) || audioBlobCache.get(legacyKey);
+  const memBlobHit = audioBlobCache.get(primaryKey);
   if (memBlobHit) {
     try {
       const b64 = await blobToBase64String(memBlobHit);
@@ -443,9 +451,7 @@ export async function fetchCloudTtsAudio(
     try {
       const db = await dbPromise;
       if (db) {
-        const cached =
-          (await db.get(STORE_NAME, primaryKey)) ||
-          (await db.get(STORE_NAME, legacyKey));
+        const cached = await db.get(STORE_NAME, primaryKey);
         if (cached) {
           let base64Str: string | undefined = cached.base64;
           let mimeTypeStr: string = cached.mimeType || 'audio/mpeg';
@@ -490,9 +496,10 @@ export async function fetchCloudTtsAudio(
       try {
         res = await fetch('/api/tts', {
           method: 'POST',
-          headers: { ...getApiHeaders(), ...authHdrs },
+          headers: { ...getTtsHeaders(repeatVoice?.provider), ...authHdrs },
           body: JSON.stringify({
             text: cleanChunk,
+            lockVoice: Boolean(repeatVoice),
             voice: lockedVoice,
             voiceName: lockedVoice,
             gender,
@@ -980,10 +987,9 @@ export async function fetchAudioBlob(text: string, voiceName?: string, gender?: 
   const lockedVoice =
     voiceName || (gender === 'male' ? 'en-US-ChristopherNeural' : 'en-US-AriaNeural');
   const cacheKey = getCanonicalTtsCacheKey(lockedVoice, cleanText);
-  const legacyKey = `${voiceName || 'default'}:::${text}`;
 
   // 1. Check in-memory audioBlobCache first
-  const memBlob = audioBlobCache.get(cacheKey) || audioBlobCache.get(legacyKey);
+  const memBlob = audioBlobCache.get(cacheKey);
   if (memBlob) {
     return memBlob;
   }
@@ -991,9 +997,7 @@ export async function fetchAudioBlob(text: string, voiceName?: string, gender?: 
   // 2. Check IndexedDB toefl_tts_audio_cache second
   const db = await dbPromise;
   if (db) {
-    const cached =
-      (await db.get(STORE_NAME, cacheKey)) ||
-      (await db.get(STORE_NAME, legacyKey));
+    const cached = await db.get(STORE_NAME, cacheKey);
     if (cached) {
       if (cached instanceof Blob) {
         audioBlobCache.set(cacheKey, cached);
@@ -1029,7 +1033,7 @@ export async function fetchAudioBlob(text: string, voiceName?: string, gender?: 
     const authHdrs = await getAuthHeaders();
     res = await fetch('/api/tts', {
       method: 'POST',
-      headers: { ...getApiHeaders(), ...authHdrs },
+      headers: { ...getTtsHeaders(), ...authHdrs },
       body: JSON.stringify({ text: cleanText, voice: lockedVoice, voiceName: lockedVoice, gender }),
       signal: controller.signal,
     });
@@ -1171,6 +1175,7 @@ export function playAudioDataUri(dataUri: string, isBlobUrl: boolean = false, pl
 }
 
 export interface PlaySpeechOptions {
+  repeatVoice?: RepeatVoiceLock;
   voice?: string;
   voiceName?: string;
   gender?: 'female' | 'male' | 'unknown';
@@ -1195,15 +1200,13 @@ export async function playSpeech(
   isAudioPlayingState = true;
   const currentSession = options.sessionId ?? ++currentDialogueSessionId;
 
-  const provider = getStoredProvider();
   const voice = options.voice || options.voiceName;
   const voiceName = voice || 'en-US-AvaNeural';
   const gender = options.gender && options.gender !== 'unknown' ? options.gender : undefined;
   const cleanText = stripSpeakerAndFormatting(text);
   if (!cleanText) return;
 
-  const engine = getVoiceEngine();
-  const hasKey = !!(getStoredApiKey() || getStoredVoiceKey());
+  const engine = options.repeatVoice?.engine ?? getVoiceEngine();
   const breakerBlocked = isTtsCircuitBreakerBlocked();
 
   // Helper 1: Try Cloud Voice (uses chunked pre-warmed cache + strictly locked voiceName across all chunks)
@@ -1214,11 +1217,8 @@ export async function playSpeech(
       (gender === 'male' ? 'en-US-ChristopherNeural' : 'en-US-AriaNeural');
 
     // 1. Check if the entire unchunked text is already in memory or IndexedDB cache
-    const fullPrimaryKey = getCanonicalTtsCacheKey(lockedVoice, cleanText);
-    const fullLegacyKey = `cache_${provider}_${lockedVoice}_${cleanText}`;
-    const fullMemHit =
-      audioBufferMemoryCache.get(fullPrimaryKey) ||
-      audioBufferMemoryCache.get(fullLegacyKey);
+    const fullPrimaryKey = getCanonicalTtsCacheKey(lockedVoice, cleanText, options.repeatVoice);
+    const fullMemHit = audioBufferMemoryCache.get(fullPrimaryKey);
 
     if (fullMemHit) {
       if (isAudioPlayingState && currentDialogueSessionId === currentSession) {
@@ -1238,7 +1238,7 @@ export async function playSpeech(
     options.onStatus?.('Generating neural voice...');
 
     try {
-      let nextChunkPromise = fetchCloudTtsAudio(chunks[0], gender, lockedVoice);
+      let nextChunkPromise = fetchCloudTtsAudio(chunks[0], gender, lockedVoice, options.repeatVoice);
 
       for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
         if (!isAudioPlayingState || currentDialogueSessionId !== currentSession) {
@@ -1249,7 +1249,7 @@ export async function playSpeech(
 
         // Kick off next chunk immediately in parallel using the EXACT SAME lockedVoice & gender
         if (cIdx + 1 < chunks.length) {
-          nextChunkPromise = fetchCloudTtsAudio(chunks[cIdx + 1], gender, lockedVoice);
+          nextChunkPromise = fetchCloudTtsAudio(chunks[cIdx + 1], gender, lockedVoice, options.repeatVoice);
         }
 
         if (!currentResult || !currentResult.audioBuffer) {
@@ -1322,7 +1322,8 @@ export async function playSpeech(
           : inferGender(voiceName);
       const targetGender: 'male' | 'female' = resolvedG === 'male' ? 'male' : 'female';
       const pitchRate = getBrowserSpeechPitchAndRate(spk, targetGender);
-      const voiceObj = pickBrowserVoiceForGender(targetGender) || englishVoices[0];
+      const voiceObj = options.repeatVoice?.device.voice || pickBrowserVoiceForGender(targetGender) || englishVoices[0];
+      if (options.repeatVoice) options.repeatVoice.device.voice = voiceObj;
 
       let finalPitch = pitchRate.pitch;
       let finalRate = pitchRate.rate;
@@ -1355,11 +1356,9 @@ export async function playSpeech(
     }
   };
 
-  const policy = getVoiceFallbackPolicy();
+  const policy = options.repeatVoice ? 'strict' : getVoiceFallbackPolicy();
   const stepOrder: Array<'cloud' | 'device'> = [];
   
-  // Fast path: if no API keys or engine set to device/offline, or male voice without API key, go straight to device
-  const hasKeys = !!(getStoredApiKey() || getStoredVoiceKey());
   const spk = options.speaker || '';
   const g = spk ? detectSpeakerGender(spk, '') : inferGender(voiceName);
   const isMale = g === 'male' || /guy|christopher|eric|roger|steffan|puck|algenib|algieba|alnilam|charon|enceladus|fenrir|iapetus|orus|rasalgethi|sadachbia|sadaltager|schedar|umbriel|zubenelgenubi|male/i.test(voiceName);
@@ -1434,6 +1433,10 @@ export async function playSpeech(
     : `Engines tried: [${stepOrder.join(', ')}]. Reasons: ${details}`;
   options.onStatus?.(finalMsg);
   options.onEngineDetected?.(finalMsg);
+  if (options.repeatVoice) {
+    options.onError?.(new Error("This set’s voice is unavailable. Please retry this sentence."));
+    return;
+  }
   options.onError?.(new Error(finalMsg));
   options.onEnd?.();
   if (typeof window !== 'undefined') {
@@ -1959,33 +1962,16 @@ async function transcribeAudioViaApi(
   const transcriberProvider = getStoredTranscriberProvider();
   const groqDedicatedKey = getStoredTranscriberKey('groq');
   const geminiDedicatedKey = getStoredTranscriberKey('gemini');
-  const baseHeaders = getApiHeaders();
-
   const headers: Record<string, string> = {
-    ...baseHeaders,
     'Content-Type': 'application/json',
   };
-  if (groqDedicatedKey) headers['x-groq-key'] = groqDedicatedKey;
-  if (geminiDedicatedKey) headers['x-gemini-audio-key'] = geminiDedicatedKey;
+  if (groqDedicatedKey) headers['x-stt-groq-key'] = groqDedicatedKey;
+  if (geminiDedicatedKey) headers['x-stt-gemini-key'] = geminiDedicatedKey;
   if (transcriberProvider === 'groq' || transcriberProvider === 'gemini') {
     headers['x-stt-preferred'] = transcriberProvider;
   }
 
-  const hasAnyKey = Boolean(
-    headers['x-groq-key'] ||
-      headers['x-gemini-audio-key'] ||
-      headers['x-gemini-api-key'] ||
-      headers['x-api-key-groq'] ||
-      headers['x-api-key-gemini'] ||
-      headers['x-api-key-openai'] ||
-      headers['x-api-key']
-  );
-  if (!hasAnyKey) {
-    // Still try /api/stt once in case the server has env keys configured, unless offline
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      return null;
-    }
-  }
+  if (!groqDedicatedKey && !geminiDedicatedKey) return null;
 
   try {
     onProgress?.('Transcribing via Cloud STT API...');

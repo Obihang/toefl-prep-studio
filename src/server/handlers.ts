@@ -365,29 +365,9 @@ export async function handleEvaluateResponseEndpoint(req: Req, res: Res) {
 }
 
 export async function handleSttEndpoint(req: Req, res: Res) {
-  const apiConfig = getApiConfig(req.headers, req.body);
-  const groqKey = (
-    (req.headers['x-groq-key'] as string) ||
-    (req.headers['x-api-key-groq'] as string) ||
-    (apiConfig.provider === 'groq' ? apiConfig.apiKey : '') ||
-    process.env.GROQ_API_KEY ||
-    ''
-  ).trim();
-  const geminiKey = (
-    (req.headers['x-gemini-audio-key'] as string) ||
-    (req.headers['x-gemini-api-key'] as string) ||
-    (req.headers['x-api-key-gemini'] as string) ||
-    (apiConfig.provider === 'gemini' ? apiConfig.apiKey : '') ||
-    process.env.GEMINI_API_KEY ||
-    ''
-  ).trim();
-  const openaiKey = (
-    (req.headers['x-openai-key'] as string) ||
-    (req.headers['x-api-key-openai'] as string) ||
-    (apiConfig.provider === 'openai' ? apiConfig.apiKey : '') ||
-    process.env.OPENAI_API_KEY ||
-    ''
-  ).trim();
+  const groqKey = String(req.headers['x-stt-groq-key'] || '').trim();
+  const geminiKey = String(req.headers['x-stt-gemini-key'] || '').trim();
+  const openaiKey = String(req.headers['x-stt-openai-key'] || '').trim();
 
   if (!groqKey && !geminiKey && !openaiKey) {
     return res.status(400).json({
@@ -421,7 +401,7 @@ export async function handleSttEndpoint(req: Req, res: Res) {
 
     const preferredHeader = String(req.headers['x-stt-preferred'] || '').trim().toLowerCase();
     const defaultOrder: Array<'groq' | 'gemini' | 'openai'> =
-      preferredHeader === 'gemini' || (req.headers['x-gemini-audio-key'] && !req.headers['x-groq-key'])
+      preferredHeader === 'gemini' || (req.headers['x-stt-gemini-key'] && !req.headers['x-stt-groq-key'])
         ? ['gemini', 'groq', 'openai']
         : preferredHeader === 'openai'
         ? ['openai', 'groq', 'gemini']
@@ -672,7 +652,7 @@ async function synthesizeWithZeroKeyFetch(
 async function callGeminiTtsWithFallback(
   cleanText: string,
   apiKey: string,
-  options: { isMale: boolean }
+  options: { isMale: boolean; lockVoice?: boolean }
 ): Promise<{ buffer: Buffer; mimeType: string; modelUsed: string }> {
   const wrapPcmIfNeeded = (rawBase64: string, mime: string): { buffer: Buffer; mimeType: string } => {
     const rawBuf = Buffer.from(rawBase64, 'base64');
@@ -700,7 +680,7 @@ async function callGeminiTtsWithFallback(
   };
 
   try {
-    const res = await synthesizeGeminiTts(cleanText, apiKey, { isMale: options.isMale });
+    const res = await synthesizeGeminiTts(cleanText, apiKey, options);
     const wrapped = wrapPcmIfNeeded(res.base64Audio, res.mimeType);
     return { ...wrapped, modelUsed: res.modelUsed };
   } catch (primaryErr: any) {
@@ -716,7 +696,9 @@ async function callGeminiTtsWithFallback(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: cleanText }] }],
+        contents: [{ role: 'user', parts: [{ text: options.lockVoice
+          ? 'Read the following sentence exactly in a steady General American accent.\n' + cleanText
+          : cleanText }] }],
         generationConfig: {
           responseModalities: ['AUDIO'],
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: geminiVoice } } },
@@ -769,11 +751,6 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
     const ttsProvider = (req.headers['x-tts-provider'] || '').toString().trim().toLowerCase();
     const ttsApiKey = (req.headers['x-tts-api-key'] || '').toString().trim();
     const ttsBaseUrl = (req.headers['x-tts-base-url'] || '').toString().trim();
-
-    // Legacy headers fallback
-    const userApiKey = (req.headers['x-api-key'] || req.headers['x-gemini-api-key'] || '').toString().trim();
-    const voiceApiKey = (req.headers['x-voice-api-key'] || '').toString().trim();
-    const provider = (req.headers['x-api-provider'] || '').toString().trim().toLowerCase();
 
     const isTest = req.headers['x-tts-test'] === 'true';
 
@@ -839,15 +816,16 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
     const ratePercent = Math.round((numRate - 1.0) * 100);
     const rateStr = ratePercent >= 0 ? `+${ratePercent}%` : `${ratePercent}%`;
 
-    const requestedProvider = ttsProvider || provider;
-    const groqTtsKey =
-      (requestedProvider === 'groq' ? (ttsApiKey || voiceApiKey) : '') ||
-      (requestedProvider === 'groq' ? (process.env.GROQ_API_KEY || '').trim() : '');
-    const geminiTtsKey =
-      (req.headers['x-tts-gemini-key'] || '').toString().trim() ||
-      (requestedProvider === 'gemini' ? (ttsApiKey || voiceApiKey) : '');
-    const useGroqTts = requestedProvider === 'groq' && Boolean(groqTtsKey);
-    const useGeminiTts = requestedProvider === 'gemini' && Boolean(geminiTtsKey);
+    const requestedProvider = ttsProvider || 'free';
+    const lockVoice = body.lockVoice === true;
+    if (lockVoice && requestedProvider !== 'free' && !ttsApiKey) {
+      return res.status(503).json({ success: false, error: 'SET_VOICE_UNAVAILABLE' });
+    }
+    const groqTtsKey = requestedProvider === 'groq' ? ttsApiKey : '';
+    const geminiTtsKey = requestedProvider === 'gemini' ? ttsApiKey
+      : requestedProvider === 'groq' && !lockVoice ? String(req.headers['x-tts-gemini-key'] || '').trim() : '';
+    const useGroqTts = Boolean(groqTtsKey);
+    const useGeminiTts = !useGroqTts && Boolean(geminiTtsKey);
     const cacheProviderTag = useGroqTts
       ? 'groq'
       : useGeminiTts
@@ -858,7 +836,7 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
 
     const hash = crypto
       .createHash('sha256')
-      .update(`${cacheProviderTag}:::${cleanText}:::${selectedVoice}:::${pitch}:::${rateStr}`)
+      .update(`${lockVoice ? 'repeat-v1:' : ''}${cacheProviderTag}:::${cleanText}:::${selectedVoice}:::${pitch}:::${rateStr}`)
       .digest('hex');
 
     const blobExt = useGroqTts || useGeminiTts ? 'wav' : 'mp3';
@@ -894,7 +872,7 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
     let providerUsed = 'fallback';
     let fallbackReason: string | undefined;
 
-    const customKey = ttsApiKey || voiceApiKey || (requestedProvider === 'openai' ? userApiKey : '');
+    const customKey = ttsApiKey;
     const gender = isMale ? 'male' : 'female';
 
     // Stage 1a: Groq Orpheus TTS when requestedProvider === 'groq' and a dedicated TTS/STT key is provided
@@ -904,6 +882,7 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
           apiKey: groqTtsKey,
           text: cleanText,
           voiceName: selectedVoice || customVoice || gender,
+          lockVoice,
         });
         if (groqRes.audioBase64) {
           const buf = Buffer.from(groqRes.audioBase64, 'base64');
@@ -923,7 +902,7 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
     // Stage 1b: Gemini AI Studio TTS (either primary when requestedProvider === 'gemini' or fallback from Groq)
     if ((!audioBuffer || audioBuffer.length === 0) && geminiTtsKey && (requestedProvider === 'groq' || requestedProvider === 'gemini')) {
       try {
-        const geminiRes = await callGeminiTtsWithFallback(cleanText, geminiTtsKey, { isMale });
+        const geminiRes = await callGeminiTtsWithFallback(cleanText, geminiTtsKey, { isMale, lockVoice });
         if (geminiRes.buffer.length > 0) {
           audioBuffer = geminiRes.buffer;
           mimeType = geminiRes.mimeType;
@@ -971,6 +950,10 @@ export async function handleTtsEndpoint(req: Req, res: Res) {
       } catch (openaiErr) {
         console.warn('Custom OpenAI TTS failed, falling back to Edge TTS:', redactSensitiveInfo(openaiErr));
       }
+    }
+
+    if (lockVoice && requestedProvider !== 'free' && !audioBuffer?.length) {
+      return res.status(503).json({ success: false, error: 'SET_VOICE_UNAVAILABLE' });
     }
 
     // Stage 2: Guaranteed Zero-Dependency Node fetch MP3 stream (Zero-key synthesis)

@@ -10,7 +10,7 @@ import { ListenRepeatTask } from '../../data/curatedQuestions';
 import { Volume2, Mic, MicOff, Check, RefreshCw, ArrowRight, AlertCircle, Loader2, Headphones, Pause, RotateCcw, Play, ChevronDown, ChevronUp, MoreHorizontal } from 'lucide-react';
 import { OfflineTranscriberModal } from '../shared/OfflineTranscriberModal';
 import { checkModelCachedStatus, getWhisperModelChoice } from '../../utils/localWhisperStt';
-import { stripPauseMarkers, speakWithCloudTTS, chunkTextForTTS, fetchCloudTtsAudio, stopSpeaking, createVoiceSession, VoiceSession, calculateSentenceMatch, transcribeAudioBlob, prefetchSpeechAudio, stripSpeakerAndFormatting, pickRandomVoice, inferGenderFromSpeaker, playRecordingBeep, prewarmMicrophoneStream } from '../../utils/audioSpeech';
+import { stripPauseMarkers, speakWithCloudTTS, chunkTextForTTS, fetchCloudTtsAudio, stopSpeaking, createVoiceSession, VoiceSession, calculateSentenceMatch, transcribeAudioBlob, createRepeatVoiceLock, stripSpeakerAndFormatting, getPracticeVoice, inferGenderFromSpeaker, playRecordingBeep, prewarmMicrophoneStream } from '../../utils/audioSpeech';
 import { filterWhisperHallucinations, detectFillerWords } from '../../utils/audio/fluencyMetrics';
 import { SpeakingMetrics, calculateSpeakingMetrics } from '../../utils/speakingMetrics';
 import { convertToScaledScore, convertScaledToBand6, savePracticeRecord } from '../../utils/scoreTracker';
@@ -86,7 +86,7 @@ export const ListenRepeatView: React.FC<Props> = ({
   const [viewMode, setViewMode] = useState<'practice' | 'review'>('practice');
   const [expandedReviewIdx, setExpandedReviewIdx] = useState<number | null>(0);
   const [showMoreMenu, setShowMoreMenu] = useState<boolean>(false);
-  const [audioSpeed, setAudioSpeed] = useState<number>(1.0);
+  const [audioSpeed, setAudioSpeed] = useState<number>(0.95);
   const [autoStart, setAutoStart] = useState(true);
   const autoStartRef = useRef(autoStart);
   autoStartRef.current = autoStart;
@@ -114,7 +114,6 @@ export const ListenRepeatView: React.FC<Props> = ({
   }, [isTranscriberModalOpen]);
 
   const activePlayingKeyRef = useRef<string | null>(null);
-  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const recordingAudioRef = useRef<HTMLAudioElement | null>(null);
   const playbackSessionIdRef = useRef<number>(0);
   const taskSessionIdRef = useRef<number>(0);
@@ -136,14 +135,6 @@ export const ListenRepeatView: React.FC<Props> = ({
   const stopAllAudio = useCallback(() => {
     playbackSessionIdRef.current++;
     clearPendingAutoAdvance();
-    if (activeAudioRef.current) {
-      try {
-        activeAudioRef.current.pause();
-        activeAudioRef.current.currentTime = 0;
-        activeAudioRef.current.src = '';
-      } catch {}
-      activeAudioRef.current = null;
-    }
     if (recordingAudioRef.current) {
       try {
         recordingAudioRef.current.pause();
@@ -187,43 +178,31 @@ export const ListenRepeatView: React.FC<Props> = ({
   const speakerName = (task as any).speakerName || 'Narrator';
 
   // Pick ONE locked neural voice for the cohesive single-speaker scenario across all 7 sentences
-  const sentenceVoices = useMemo(() => {
+  const assignedVoice = useMemo(() => {
     const explicitGender = (task as any).speakerGender;
     const inferred =
       explicitGender === 'male' || explicitGender === 'female'
         ? explicitGender
         : inferGenderFromSpeaker(`${speakerName} ${task.title || ''}`);
-    const lockedVoice = pickRandomVoice(inferred || undefined);
-    return (task.sentences || []).map(() => lockedVoice);
-  }, [task.id, task.title, speakerName, (task as any).speakerGender, task.sentences]);
+    return { ...getPracticeVoice(inferred || undefined), lock: createRepeatVoiceLock() };
+  }, [task.id, task.title, speakerName, (task as any).speakerGender]);
 
-  // Silent background pre-synthesis so clicking "Hear sentence" is INSTANT (0 ms delay)
+  // Legacy clips have no verified speaker. Warm the same locked cache used for playback.
   useEffect(() => {
-    if (!task?.sentences || task.sentences.length === 0) return;
+    const { gender, voiceId, lock } = assignedVoice;
+    if (lock.engine === 'device' || lock.engine === 'offline') return;
     let cancelled = false;
-
-    const firstSentence = task.sentences[0];
-    const firstVoice = sentenceVoices[0] || pickRandomVoice();
-    if (firstSentence) {
-      const firstChunks = chunkTextForTTS(firstSentence);
-      if (firstChunks.length > 0) {
-        fetchCloudTtsAudio(firstChunks[0], firstVoice.gender, firstVoice.voiceId).catch(() => {});
-      }
-    }
-
-    (async () => {
-      for (let idx = 0; idx < task.sentences.length; idx++) {
-        if (cancelled) break;
-        const sentence = task.sentences[idx];
-        const vInfo = sentenceVoices[idx] || firstVoice;
-        await prefetchSpeechAudio(sentence, vInfo.voiceId, vInfo.gender).catch(() => {});
+    void (async () => {
+      for (const sentence of task.sentences || []) {
+        const text = parseDialogueLine(sentence).spokenText || stripSpeakerAndFormatting(sentence);
+        for (const chunk of chunkTextForTTS(text)) {
+          if (cancelled) return;
+          await fetchCloudTtsAudio(chunk, gender, voiceId, lock).catch(() => {});
+        }
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [task.id, task.title, sentenceVoices]);
+    return () => { cancelled = true; };
+  }, [assignedVoice, JSON.stringify(task.sentences)]);
 
   useEffect(() => {
     return () => {
@@ -297,96 +276,18 @@ export const ListenRepeatView: React.FC<Props> = ({
     const rawSentence = task.sentences[index];
     const parsed = parseDialogueLine(rawSentence);
     const cleanSentence = parsed.spokenText || stripSpeakerAndFormatting(rawSentence);
-    const effSpeaker = parsed.speakerName || speakerName;
-    const assignedVoice = sentenceVoices[index] || pickRandomVoice();
-    const effGender = assignedVoice.gender;
-    const voice = assignedVoice.voiceId;
-    const audioClips = (task as any).audioClips;
-    const audioUrl = (task as any).audioUrl;
-
-    const savedClipUrl = Array.isArray(audioClips) && audioClips[index]?.url
-      ? audioClips[index].url
-      : (index === 0 ? audioUrl : null);
-
-    if (savedClipUrl && savedClipUrl.startsWith('https://') && savedClipUrl.includes('blob.vercel-storage.com')) {
-      setLoadingAudioIdx(null);
-      setActiveAudioIdx(index);
-      try {
-        await new Promise<void>((resolve, reject) => {
-          if (playbackSessionIdRef.current !== currentSession) {
-            resolve();
-            return;
-          }
-          const audio = new Audio(savedClipUrl);
-          audio.loop = false;
-          activeAudioRef.current = audio;
-          audio.playbackRate = coachMode ? audioSpeed : 1.0;
-          audio.onended = async () => {
-            if (activeAudioRef.current === audio) activeAudioRef.current = null;
-            if (activePlayingKeyRef.current === itemKey) activePlayingKeyRef.current = null;
-            setActiveAudioIdx(null);
-            resolve();
-            if (
-              playbackSessionIdRef.current === currentSession &&
-              autoStartRef.current &&
-              viewModeRef.current === 'practice'
-            ) {
-              void prewarmMicrophoneStream();
-              await playRecordingBeep();
-              if (
-                playbackSessionIdRef.current === currentSession &&
-                viewModeRef.current === 'practice'
-              ) {
-                handleToggleMicRef.current(index);
-              }
-            }
-          };
-          audio.onerror = () => {
-            if (activeAudioRef.current === audio) activeAudioRef.current = null;
-            if (activePlayingKeyRef.current === itemKey) activePlayingKeyRef.current = null;
-            setActiveAudioIdx(null);
-            reject(new Error('Saved audio playback error'));
-          };
-          audio.play().catch((err) => {
-            if (activeAudioRef.current === audio) activeAudioRef.current = null;
-            if (activePlayingKeyRef.current === itemKey) activePlayingKeyRef.current = null;
-            setActiveAudioIdx(null);
-            reject(err);
-          });
-        });
-      } catch (err: any) {
-        if (playbackSessionIdRef.current === currentSession) {
-          activePlayingKeyRef.current = null;
-          setActiveAudioIdx(null);
-          setAudioErrors((prev) => ({ ...prev, [index]: err?.message || String(err) }));
-        }
-      }
-      return;
-    }
-
-    // Pre-warm next sentence's first chunk in parallel if available
-    if (index + 1 < task.sentences.length) {
-      const nextSentence = task.sentences[index + 1];
-      const nextVoice = sentenceVoices[index + 1] || assignedVoice;
-      const nextChunks = chunkTextForTTS(nextSentence);
-      if (nextChunks.length > 0) {
-        fetchCloudTtsAudio(nextChunks[0], nextVoice.gender, nextVoice.voiceId).catch(() => {});
-      }
-    }
-
-    if (playbackSessionIdRef.current !== currentSession) return;
-
-    const voiceName = voice;
+    const { gender: effGender, voiceId: voiceName } = assignedVoice;
     try {
       await speakWithCloudTTS(
         cleanSentence,
         effGender,
         {
-          rate: coachMode ? audioSpeed : 0.9,
+          rate: coachMode ? audioSpeed : 0.95,
           voice: voiceName,
           voiceName,
           gender: effGender,
-          speaker: effSpeaker,
+          speaker: speakerName,
+          repeatVoice: assignedVoice.lock,
           onStart: () => {
             if (playbackSessionIdRef.current === currentSession) {
               setLoadingAudioIdx(null);
@@ -1053,6 +954,7 @@ export const ListenRepeatView: React.FC<Props> = ({
                       <div className="grid grid-cols-3 gap-1">
                         {[
                           { rate: 0.85, label: '0.85x' },
+                          { rate: 0.95, label: '0.95x' },
                           { rate: 1.0, label: '1.0x' },
                           { rate: 1.15, label: '1.15x' },
                         ].map((sp) => (
