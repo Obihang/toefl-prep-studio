@@ -379,9 +379,37 @@ export function createRepeatVoiceLock() {
   const preferred = getStoredTtsProvider();
   const provider = getStoredTtsApiKey(preferred) ? preferred
     : preferred === 'groq' && getStoredTtsApiKey('gemini') ? 'gemini' : 'free';
-  return { provider, engine: getVoiceEngine(), device: {} as { voice?: SpeechSynthesisVoice } } as const;
+  return {
+    provider, engine: getVoiceEngine(), selected: false,
+    pending: undefined as Promise<boolean> | undefined,
+    device: {} as { voice?: SpeechSynthesisVoice },
+  };
 }
 type RepeatVoiceLock = ReturnType<typeof createRepeatVoiceLock>;
+
+// Prefetch and playback must agree on one decodable voice before fetching the rest.
+export async function prepareRepeatVoice(
+  lock: RepeatVoiceLock, chunk: string, gender: 'male' | 'female' | undefined, voiceId: string
+): Promise<boolean> {
+  if (lock.selected) return lock.engine === 'cloud';
+  if (!lock.pending) {
+    const providers = [lock.provider];
+    if (lock.provider === 'groq' && getStoredTtsApiKey('gemini')) providers.push('gemini');
+    if (lock.provider !== 'free') providers.push('free');
+    lock.pending = (async () => {
+      for (const provider of providers) {
+        const clip = await fetchCloudTtsAudio(chunk, gender, voiceId, { ...lock, provider }).catch(() => null);
+        if (!clip) continue;
+        lock.provider = provider;
+        lock.engine = 'cloud';
+        lock.selected = true;
+        return true;
+      }
+      return false;
+    })().finally(() => { lock.pending = undefined; });
+  }
+  return lock.pending;
+}
 
 export function getCanonicalTtsCacheKey(voiceId: string, cleanChunk: string, repeatVoice?: RepeatVoiceLock): string {
   if (repeatVoice) return `repeat_v1_${repeatVoice.provider}_${voiceId}_${cleanChunk}`;
@@ -1216,6 +1244,11 @@ export async function playSpeech(
       voiceName ||
       (gender === 'male' ? 'en-US-ChristopherNeural' : 'en-US-AriaNeural');
 
+    if (options.repeatVoice && !options.repeatVoice.selected) {
+      const ready = await prepareRepeatVoice(options.repeatVoice, chunkTextForTTS(cleanText)[0], gender, lockedVoice);
+      if (!ready) return { ok: false, reason: 'No cloud voice available.' };
+    }
+
     // 1. Check if the entire unchunked text is already in memory or IndexedDB cache
     const fullPrimaryKey = getCanonicalTtsCacheKey(lockedVoice, cleanText, options.repeatVoice);
     const fullMemHit = audioBufferMemoryCache.get(fullPrimaryKey);
@@ -1345,6 +1378,10 @@ export async function playSpeech(
       if (isAudioPlayingState && currentDialogueSessionId === currentSession) {
         options.onStart?.();
         await speakScriptLineFallback(cleanText, finalPitch, voiceObj, options.rate ?? finalRate);
+        if (options.repeatVoice) {
+          options.repeatVoice.engine = 'device';
+          options.repeatVoice.selected = true;
+        }
         options.onEnd?.();
         return { ok: true };
       }
@@ -1356,14 +1393,16 @@ export async function playSpeech(
     }
   };
 
-  const policy = options.repeatVoice ? 'strict' : getVoiceFallbackPolicy();
+  const policy = getVoiceFallbackPolicy();
   const stepOrder: Array<'cloud' | 'device'> = [];
   
   const spk = options.speaker || '';
   const g = spk ? detectSpeakerGender(spk, '') : inferGender(voiceName);
   const isMale = g === 'male' || /guy|christopher|eric|roger|steffan|puck|algenib|algieba|alnilam|charon|enceladus|fenrir|iapetus|orus|rasalgethi|sadachbia|sadaltager|schedar|umbriel|zubenelgenubi|male/i.test(voiceName);
   
-  if (engine === 'device' || engine === 'offline') {
+  if (options.repeatVoice?.selected) {
+    stepOrder.push(options.repeatVoice.engine === 'device' ? 'device' : 'cloud');
+  } else if (engine === 'device' || engine === 'offline') {
     stepOrder.push('device');
     stepOrder.push('cloud');
   } else {
@@ -1417,7 +1456,7 @@ export async function playSpeech(
       if (result.reason) {
         engineFailures[label] = result.reason;
       }
-      if (policy === 'strict') {
+      if (options.repeatVoice?.selected || policy === 'strict' || (options.repeatVoice && engine === 'offline')) {
         break;
       }
     }
@@ -1434,7 +1473,9 @@ export async function playSpeech(
   options.onStatus?.(finalMsg);
   options.onEngineDetected?.(finalMsg);
   if (options.repeatVoice) {
-    options.onError?.(new Error("This set’s voice is unavailable. Please retry this sentence."));
+    options.onError?.(new Error(options.repeatVoice.selected
+      ? "This set’s voice is unavailable. Please retry this sentence."
+      : "No voice could play the prompt. Check your connection and voice settings, then retry."));
     return;
   }
   options.onError?.(new Error(finalMsg));
