@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import type { ReviewAttempt } from '../../utils/questionReview';
 import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -70,6 +72,7 @@ export const DailyLifeView: React.FC<Props> = ({
   footerBarClassName = 'flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200',
   coachMode = false,
 }) => {
+  const [review, setReview] = useState<ReviewAttempt | null>(null);
   const { submitTime } = useAttemptTiming();
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -165,7 +168,7 @@ export const DailyLifeView: React.FC<Props> = ({
       }
     });
 
-    savePracticeRecord({
+    const attempt: ReviewAttempt = {
       reviewContext: textContent,
       answers: task.questions.map((q, i) => choiceDetail(q, selectedAnswers[i])),
       taskType: 'daily-life',
@@ -174,9 +177,12 @@ export const DailyLifeView: React.FC<Props> = ({
       score: correctCount,
       maxScore: total,
       scaledScore30: scaledScore,
+      bandScore6: convertScaledToBand6(scaledScore, 'Reading'),
       ...submitTime(),
       feedbackSummary: `Scored ${correctCount}/${total} on real-world document reading (${Math.round((correctCount / total) * 100)}%)`,
-    });
+    };
+    setReview(attempt);
+    savePracticeRecord(attempt);
 
     onComplete?.(scaledScore);
   }, [submitted, selectedAnswers, calculateScore, task.questions, task.title, onComplete]);
@@ -723,6 +729,7 @@ export const DailyLifeView: React.FC<Props> = ({
                 </span>
               </div>
             )}
+            {submitted && review && <QuestionReviewActions record={review} />}
           </div>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
 import { MemoryTrainer } from './MemoryTrainer';
 import { ListenRepeatSceneViewer } from './scenes/ListenRepeatSceneViewer';
 import { StepProgressBar } from '../shared/StepProgressBar';
@@ -43,6 +44,21 @@ interface SentenceState {
   checked: boolean;
   fillerWordsCount?: number;
   fillerWordsList?: string[];
+}
+
+function repetitionItem(prompt: string, state: SentenceState, number: number) {
+  const words = state.wordBreakdown || [];
+  const missed = words.filter(w => w.status === 'missed').map(w => w.word);
+  const extra = words.filter(w => w.status === 'extra').map(w => w.word);
+  return {
+    prompt, number,
+    response: state.userInput.trim(),
+    feedback: [
+      'Score — ' + state.score5 + '/5 · ' + state.scorePercent + '% · ' + state.descriptorLabel,
+      missed.length && 'Missed — ' + missed.join(', '),
+      extra.length && 'Extra — ' + extra.join(', '),
+    ].filter(Boolean).join('\n'),
+  };
 }
 
 export const ListenRepeatView: React.FC<Props> = ({
@@ -667,6 +683,7 @@ export const ListenRepeatView: React.FC<Props> = ({
   };
 
 
+  const lastCheck = useRef<ReturnType<typeof submitTime> | null>(null);
   const handleCheck = async (index: number, customTranscript?: string) => {
     const timing = submitTime();
     // If mic is running, stop it first and await its audioBlob before finalizing
@@ -695,18 +712,19 @@ export const ListenRepeatView: React.FC<Props> = ({
       );
     }
 
+    lastCheck.current = timing;
+    const checkedState = {
+      userInput: user,
+      scorePercent: percentage,
+      score5: rubric.score5,
+      descriptorLabel: rubric.descriptorLabel,
+      badgeColorClass: rubric.badgeColorClass,
+      wordBreakdown: wordStatuses,
+      checked: true,
+    };
     setStates((prev) => {
       const next = [...prev];
-      next[index] = {
-        ...next[index],
-        userInput: user,
-        scorePercent: percentage,
-        score5: rubric.score5,
-        descriptorLabel: rubric.descriptorLabel,
-        badgeColorClass: rubric.badgeColorClass,
-        wordBreakdown: wordStatuses,
-        checked: true,
-      };
+      next[index] = { ...next[index], ...checkedState };
       return next;
     });
 
@@ -748,6 +766,7 @@ export const ListenRepeatView: React.FC<Props> = ({
         bandScore6: sessionResult.overallBand,
         ...timing,
         studentResponse: formattedRepetition,
+        speakingItems: task.sentences.map((prompt, i) => repetitionItem(prompt, i === index ? { ...states[i], ...checkedState } : states[i], i + 1)),
         feedbackSummary: `Listen & Repeat: Band ${sessionResult.overallBand.toFixed(1)}/6.0 (${sessionResult.cefrLevel}) · Cumulative Rubric Score ${sessionResult.totalRawScore35}/${sessionResult.maxRawScore35} (Avg ${sessionResult.avgScore5.toFixed(1)}/5.0) · ${sessionResult.overallAccuracyPercent}% Word Accuracy`,
         modelAnswer: targetModelText,
       });
@@ -1395,6 +1414,19 @@ export const ListenRepeatView: React.FC<Props> = ({
       ) : (
         /* Separate Post-Set Review */
         <div id="listen-repeat-cumulative-result" className="space-y-4">
+          <QuestionReviewActions record={{
+            taskType: 'listen-repeat',
+            taskTitle: task.title,
+            section: 'Speaking',
+            score: sessionSummary.totalRawScore35,
+            maxScore: sessionSummary.maxRawScore35,
+            scaledScore30: sessionSummary.scaledScore30,
+            bandScore6: sessionSummary.overallBand,
+            ...(lastCheck.current ?? { timeSpentSeconds: 0 }),
+            speakingItems: states.flatMap((st, i) => st.checked ? [repetitionItem(task.sentences[i], st, i + 1)] : []),
+            feedbackSummary: completedCount + '/' + task.sentences.length + ' completed · ' +
+              sessionSummary.overallAccuracyPercent + '% word accuracy · ' + sessionSummary.performanceDescriptor,
+          }} />
           <div className="bg-white border-2 border-teal-200 rounded-xl p-5 shadow-xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
               <div>

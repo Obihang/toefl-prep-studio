@@ -6,6 +6,7 @@ export function QuestionReviewActions({ record }: { record: ReviewAttempt }) {
   const [selection, setSelection] = useState('');
   const [status, setStatus] = useState('');
   const [preview, setPreview] = useState(false);
+  const items = record.speakingItems ?? record.answers;
   const report = questionReview(record, selection ? Number(selection) - 1 : undefined);
 
   async function copy() {
@@ -23,7 +24,7 @@ export function QuestionReviewActions({ record }: { record: ReviewAttempt }) {
     const link = document.createElement('a');
     link.href = url;
     const stamp = (record.submittedAt || record.date || new Date().toISOString()).replace(/[^0-9]/g, '').slice(0, 14);
-    link.download = ['TOEFL', record.taskType.replace(/[^a-z0-9-]/gi, '-'), stamp, selection && 'Q' + selection].filter(Boolean).join('-') + '.txt';
+    link.download = ['TOEFL', record.taskType.replace(/[^a-z0-9-]/gi, '-'), stamp, selection && 'Q' + (record.speakingItems?.[Number(selection) - 1]?.number ?? selection)].filter(Boolean).join('-') + '.txt';
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -32,11 +33,11 @@ export function QuestionReviewActions({ record }: { record: ReviewAttempt }) {
 
   return <div className="space-y-2 text-xs text-slate-700">
     <div className="flex flex-wrap items-center gap-2">
-      {record.answers && record.answers.length > 1 && (
+      {items && items.length > 1 && (
         <select aria-label="Question to share" className="border rounded-lg p-2" value={selection}
           onChange={e => { setSelection(e.target.value); setStatus(''); }}>
           <option value="">Whole attempt</option>
-          {record.answers.map((_, i) => <option key={i} value={i + 1}>Question {i + 1}</option>)}
+          {items.map((_, i) => <option key={i} value={i + 1}>{record.taskType === 'listen-repeat' ? 'Sentence' : 'Question'} {record.speakingItems?.[i].number ?? i + 1}</option>)}
         </select>
       )}
       <button type="button" onClick={copy} className="inline-flex items-center gap-1 rounded-lg bg-teal-700 hover:bg-teal-800 text-white px-3 py-2 font-semibold"><Copy size={14}/> Copy review</button>

@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import type { ReviewAttempt } from '../../utils/questionReview';
 import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import { parseDialogueLine } from '../../utils/voices';
@@ -124,6 +126,7 @@ export const ListeningDialogueView: React.FC<Props> = ({
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const [playingExcerptIdx, setPlayingExcerptIdx] = useState<number | null>(null);
   const [loadingExcerptIdx, setLoadingExcerptIdx] = useState<number | null>(null);
+  const [review, setReview] = useState<ReviewAttempt | null>(null);
   const { submitTime } = useAttemptTiming(isPlaying || playingExcerptIdx !== null || loadingExcerptIdx !== null);
   const [showTranscript, setShowTranscript] = useState(false);
   const [playCount, setPlayCount] = useState(0);
@@ -699,7 +702,7 @@ export const ListeningDialogueView: React.FC<Props> = ({
       }
     });
 
-    savePracticeRecord({
+    const attempt: ReviewAttempt = {
       reviewContext: scriptText,
       answers: task.questions.map((q, i) => choiceDetail(q, selectedAnswers[i])),
       taskType: 'listening-dialogue',
@@ -708,9 +711,12 @@ export const ListeningDialogueView: React.FC<Props> = ({
       score: correctCount,
       maxScore: total,
       scaledScore30: scaledScore,
+      bandScore6: convertScaledToBand6(scaledScore, 'Listening'),
       ...submitTime(),
       feedbackSummary: `Listening comprehension: scored ${correctCount}/${total} (${Math.round((correctCount / total) * 100)}%)`,
-    });
+    };
+    setReview(attempt);
+    savePracticeRecord(attempt);
     onComplete?.(scaledScore);
   }, [submitted, selectedAnswers, calculateScore, task.questions, task.title, onComplete]);
 
@@ -1212,6 +1218,7 @@ export const ListeningDialogueView: React.FC<Props> = ({
               </span>
             </div>
           )}
+          {submitted && review && <QuestionReviewActions record={review} />}
         </div>
       </div>
           )}

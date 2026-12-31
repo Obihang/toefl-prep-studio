@@ -42,24 +42,33 @@ export function questionReview(r: ReviewAttempt, index?: number) {
   parts.push(['TOEFL Prep Studio', r.section, r.taskType, r.taskTitle].join(' · '));
   parts.push([date, time > 0 && Math.floor(time / 60) + 'm ' + time % 60 + 's', r.wordCount != null && r.wordCount + ' words'].filter(Boolean).join(' · '));
   add('QUESTION / CONTEXT', r.reviewContext);
-  if (index == null) add('MY RESPONSE', r.studentResponse);
+  const spoken = r.speakingItems;
+  if (spoken?.length) {
+    spoken.forEach((item, i) => {
+      if (index != null && index !== i) return;
+      add((r.taskType === 'listen-repeat' ? 'SENTENCE ' : 'QUESTION ') + (item.number ?? i + 1),
+        [item.prompt, 'My transcript — ' + (item.response || '(No response)'), item.feedback].filter(Boolean).join('\n'));
+    });
+  } else if (index == null) add('MY RESPONSE', r.studentResponse);
   r.answers?.forEach((a, i) => {
     if (index != null && index !== i) return;
     add('QUESTION ' + (i + 1), [a.prompt, a.options?.join(' | '), 'My answer — ' + (a.response || '(blank)'),
       a.correct ? 'Correct' : 'Incorrect', a.expected && 'Expected — ' + a.expected, a.explanation].filter(Boolean).join('\n'));
   });
+  const rawMax = r.rawMaxScore ?? r.maxScore;
   const scores = [
     r.bandScore6 != null && 'Band ' + r.bandScore6.toFixed(1) + '/6',
-    r.rawScore != null && r.rawMaxScore && r.rawMaxScore !== 30 && 'Raw ' + r.rawScore + '/' + r.rawMaxScore,
+    rawMax && rawMax !== 30 && 'Raw ' + (r.rawScore ?? r.score) + '/' + rawMax,
     'Scaled ' + r.scaledScore30 + '/30',
   ];
   add(index == null ? 'WEBSITE GRADES' : 'WEBSITE GRADES (whole set)', scores.filter(Boolean).join(' · '));
-  add('FEEDBACK', r.feedbackSummary);
-  add('GRADING DETAILS', r.gradingNotes);
+  add(index == null ? 'FEEDBACK' : 'FEEDBACK (whole set)', r.feedbackSummary);
+  add(index == null ? 'GRADING DETAILS' : 'GRADING DETAILS (whole set)', index == null ? r.gradingNotes :
+    r.gradingNotes?.split('\n').filter(line => !/^Q\d+ — /.test(line)).join('\n'));
   if (index == null) {
     add('CORRECTIONS', r.grammarErrors?.map(e =>
       [e.original + ' → ' + e.corrected, e.explanation].filter(Boolean).join(' — ')).join('\n'));
-    add(r.taskType === 'listen-repeat' ? 'TARGET SENTENCES' : 'MODEL ANSWER', r.modelAnswer);
+    if (!spoken?.length || r.taskType !== 'listen-repeat') add(r.taskType === 'listen-repeat' ? 'TARGET SENTENCES' : 'MODEL ANSWER', r.modelAnswer);
   }
   return parts.filter(Boolean).join('\n\n');
 }

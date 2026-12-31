@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import type { ReviewAttempt } from '../../utils/questionReview';
 import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -123,6 +125,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
   const [chooseResponseSubmitted, setChooseResponseSubmitted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [review, setReview] = useState<ReviewAttempt | null>(null);
   const { submitTime } = useAttemptTiming(isPlaying || isLoadingAudio);
   const [showTranscript, setShowTranscript] = useState(false);
   const [playCounts, setPlayCounts] = useState<Record<number, number>>({});
@@ -372,7 +375,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
 
     const scaledScore = convertToScaledScore(correctTotal, totalItems);
 
-    savePracticeRecord({
+    const attempt: ReviewAttempt = {
       answers: items.map((it, i) => choiceDetail(
         { ...it, answer: typeof it.answer === 'number' ? it.answer : Number(it.correctAnswer ?? 0) },
         selectedAnswers[i], it.audioPrompt || it.promptAudioScript || it.script || it.spokenPrompt || it.prompt || ''
@@ -383,9 +386,12 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
       score: correctTotal,
       maxScore: totalItems,
       scaledScore30: scaledScore,
+      bandScore6: convertScaledToBand6(scaledScore, 'Listening'),
       ...submitTime(),
       feedbackSummary: `Scored ${correctTotal}/${totalItems} on Listen & Choose a Response`,
-    });
+    };
+    setReview(attempt);
+    savePracticeRecord(attempt);
 
     onComplete?.(scaledScore);
   }, [answeredCount, chooseResponseSubmitted, items, selectedAnswers, task.title, totalItems, onComplete]);
@@ -877,6 +883,7 @@ export const ListeningChooseResponseView: React.FC<Props> = ({
             </span>
           </div>
         )}
+        {submitted && review && <QuestionReviewActions record={review} />}
       </div>
     </div>
   );

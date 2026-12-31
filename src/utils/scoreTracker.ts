@@ -20,6 +20,7 @@ export interface PracticeRecord {
   gradingNotes?: string;
   wordCount?: number;
   answers?: import('./dailyProgress').AnswerDetail[];
+  speakingItems?: Array<{ number?: number; prompt: string; response: string; feedback: string }>;
   studentResponse?: string;
   feedbackSummary?: string;
   grammarErrors?: Array<{ original: string; corrected: string; explanation: string; type?: string }>;

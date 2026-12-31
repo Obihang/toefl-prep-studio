@@ -519,6 +519,15 @@ export const SpeakingInterviewView: React.FC<Props> = ({
         bandScore6: band6,
         ...timing,
         studentResponse: formattedTranscript,
+        speakingItems: submissionData.map((item, i) => ({
+          prompt: item.question,
+          response: item.studentResponse?.trim() || '',
+          feedback: [
+            evalData.questionScores?.[i] != null && 'Score — ' + evalData.questionScores[i] + '/5',
+            item.wpm > 0 && item.wpm + ' words/min (estimated)',
+            'Filler count — ' + item.fillerCount,
+          ].filter(Boolean).join(' · '),
+        })),
         feedbackSummary:
           evalData.summary ||
           `Speaking Interview: Band ${band6.toFixed(1)}/6.0 · Raw Rubric: ${

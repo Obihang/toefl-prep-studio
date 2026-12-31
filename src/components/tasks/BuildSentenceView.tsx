@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import type { ReviewAttempt } from '../../utils/questionReview';
 import { tileSource, tileDestination } from '../../utils/tileDrag';
 import { useAttemptTiming } from '../useAttemptTiming';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -71,6 +73,7 @@ const SPEAKER_PAIRS = [
 ];
 
 export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplete, coachMode = false }) => {
+  const [review, setReview] = useState<ReviewAttempt | null>(null);
   const { submitTime } = useAttemptTiming();
   const normalizedItems = useMemo<Array<NormalizedBuildSentenceItem & { alternativeTargets?: string[] }>>(() => {
     const rawItems = Array.isArray(task?.items)
@@ -295,7 +298,7 @@ export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplet
         0
       );
       const scaledScore = convertToScaledScore(totalCorrect, normalizedItems.length);
-      savePracticeRecord({
+      const attempt: ReviewAttempt = {
         answers: normalizedItems.map((entry, i) => ({
           prompt: entry.context, response: reconstructUserSentence(entry, states[i]),
           expected: entry.targetSentence, correct: i === itemIdx ? isMatch : states[i].isCorrect === true,
@@ -307,9 +310,12 @@ export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplet
         score: totalCorrect,
         maxScore: normalizedItems.length,
         scaledScore30: scaledScore,
+        bandScore6: convertScaledToBand6(scaledScore, 'Writing'),
         ...submitTime(),
         feedbackSummary: `Build a Sentence: scored ${totalCorrect}/${normalizedItems.length} (${Math.round((totalCorrect / normalizedItems.length) * 100)}%)`,
-      });
+      };
+      setReview(attempt);
+      savePracticeRecord(attempt);
       onComplete?.(scaledScore);
     }
   };
@@ -355,6 +361,7 @@ export const BuildSentenceView: React.FC<Props> = ({ task, onNextTask, onComplet
         </div>
       </div>
 
+      {completedCount === normalizedItems.length && review && <QuestionReviewActions record={review} />}
       <CollapsibleTaskInstructions
         label="Task Instructions"
         summary="Click word/phrase tiles in order to fill the blank slots in Speaker 2's response (watch for extra distractor tiles)"

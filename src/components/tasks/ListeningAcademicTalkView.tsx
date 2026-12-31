@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import type { ReviewAttempt } from '../../utils/questionReview';
 import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -86,6 +88,7 @@ export const ListeningAcademicTalkView: React.FC<Props> = ({
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [playingExcerptIdx, setPlayingExcerptIdx] = useState<number | null>(null);
   const [loadingExcerptIdx, setLoadingExcerptIdx] = useState<number | null>(null);
+  const [review, setReview] = useState<ReviewAttempt | null>(null);
   const { submitTime } = useAttemptTiming(isPlaying || isLoadingAudio || playingExcerptIdx !== null || loadingExcerptIdx !== null);
   const [showTranscript, setShowTranscript] = useState(false);
   const [notes, setNotes] = useState('');
@@ -288,7 +291,7 @@ export const ListeningAcademicTalkView: React.FC<Props> = ({
       }
     });
 
-    savePracticeRecord({
+    const attempt: ReviewAttempt = {
       reviewContext: scriptText,
       answers: task.questions.map((q, i) => choiceDetail(q, selectedAnswers[i])),
       taskType: 'listening-academic-talk',
@@ -297,9 +300,12 @@ export const ListeningAcademicTalkView: React.FC<Props> = ({
       score: correctCount,
       maxScore: total,
       scaledScore30: scaledScore,
+      bandScore6: convertScaledToBand6(scaledScore, 'Listening'),
       ...submitTime(),
       feedbackSummary: `Scored ${correctCount}/${total} on academic lecture listening (${Math.round((correctCount / total) * 100)}%)`,
-    });
+    };
+    setReview(attempt);
+    savePracticeRecord(attempt);
 
     onComplete?.(scaledScore);
   }, [submitted, selectedAnswers, calculateScore, task.questions, task.title, onComplete]);
@@ -766,6 +772,7 @@ export const ListeningAcademicTalkView: React.FC<Props> = ({
                 </span>
               </div>
             )}
+            {submitted && review && <QuestionReviewActions record={review} />}
           </div>
             </>
           )}

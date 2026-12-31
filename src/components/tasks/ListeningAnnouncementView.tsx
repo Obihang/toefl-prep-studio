@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import type { ReviewAttempt } from '../../utils/questionReview';
 import { useAttemptTiming } from '../useAttemptTiming';
 import { choiceDetail } from '../../utils/dailyProgress';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -90,6 +92,7 @@ export const ListeningAnnouncementView: React.FC<Props> = ({
 
   const [playingExcerptIdx, setPlayingExcerptIdx] = useState<number | null>(null);
   const [loadingExcerptIdx, setLoadingExcerptIdx] = useState<number | null>(null);
+  const [review, setReview] = useState<ReviewAttempt | null>(null);
   const { submitTime } = useAttemptTiming(isPlaying || isLoadingAudio || playingExcerptIdx !== null || loadingExcerptIdx !== null);
 
   const playbackSessionRef = useRef(0);
@@ -282,7 +285,7 @@ export const ListeningAnnouncementView: React.FC<Props> = ({
       }
     });
 
-    savePracticeRecord({
+    const attempt: ReviewAttempt = {
       reviewContext: scriptText,
       answers: task.questions.map((q, i) => choiceDetail(q, selectedAnswers[i])),
       taskType: 'listening-announcement',
@@ -291,9 +294,12 @@ export const ListeningAnnouncementView: React.FC<Props> = ({
       score: correctCount,
       maxScore: total,
       scaledScore30: scaledScore,
+      bandScore6: convertScaledToBand6(scaledScore, 'Listening'),
       ...submitTime(),
       feedbackSummary: `Scored ${correctCount}/${total} on campus announcement listening (${Math.round((correctCount / total) * 100)}%)`,
-    });
+    };
+    setReview(attempt);
+    savePracticeRecord(attempt);
 
     onComplete?.(scaledScore);
   }, [submitted, selectedAnswers, calculateScore, task.questions, task.title, onComplete]);
@@ -734,6 +740,7 @@ export const ListeningAnnouncementView: React.FC<Props> = ({
                 </span>
               </div>
             )}
+            {submitted && review && <QuestionReviewActions record={review} />}
           </div>
             </>
           )}

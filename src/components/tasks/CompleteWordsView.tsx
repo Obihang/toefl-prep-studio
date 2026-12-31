@@ -1,3 +1,5 @@
+import { QuestionReviewActions } from '../QuestionReviewActions';
+import type { ReviewAttempt } from '../../utils/questionReview';
 import { useAttemptTiming } from '../useAttemptTiming';
 import React, { useState, useEffect, useRef } from 'react';
 import { CompleteWordsTask } from '../../data/curatedQuestions';
@@ -75,6 +77,7 @@ export function isAcceptedCTestAnswer(prefix: string, userValue: string, solutio
 }
 
 export const CompleteWordsView: React.FC<Props> = ({ task, onNextTask, onComplete, coachMode = false }) => {
+  const [review, setReview] = useState<ReviewAttempt | null>(null);
   const { submitTime } = useAttemptTiming();
   const [blanks, setBlanks] = useState<BlankItem[]>([]);
   const [segments, setSegments] = useState<Array<{ type: 'text' | 'blank'; value: string; blankIndex?: number }>>([]);
@@ -168,7 +171,7 @@ export const CompleteWordsView: React.FC<Props> = ({ task, onNextTask, onComplet
 
     // Save record
     const scaledScore = convertToScaledScore(correctCount, blanks.length);
-    savePracticeRecord({
+    const attempt: ReviewAttempt = {
       reviewContext: normalizeCompleteWordsTask(task).text,
       answers: evaluated.map(b => ({
         prompt: b.prefix + '___', response: b.userValue ? b.prefix + b.userValue : '',
@@ -180,9 +183,12 @@ export const CompleteWordsView: React.FC<Props> = ({ task, onNextTask, onComplet
       score: correctCount,
       maxScore: blanks.length,
       scaledScore30: scaledScore,
+      bandScore6: convertScaledToBand6(scaledScore, 'Reading'),
       ...submitTime(),
       feedbackSummary: `Complete the Words: scored ${correctCount}/${blanks.length} content words (${Math.round((correctCount / blanks.length) * 100)}%)`,
-    });
+    };
+    setReview(attempt);
+    savePracticeRecord(attempt);
     onComplete?.(scaledScore);
   };
 
@@ -568,6 +574,7 @@ export const CompleteWordsView: React.FC<Props> = ({ task, onNextTask, onComplet
             </span>
           </div>
         )}
+        {checked && review && <QuestionReviewActions record={review} />}
       </div>
     </div>
   );
